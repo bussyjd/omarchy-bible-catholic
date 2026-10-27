@@ -7,7 +7,7 @@ A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/mic
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/0xSero/omarchy-bible.git
+omarchy plugin add https://github.com/sybil-solutions/omarchy-bible.git
 omarchy plugin enable sero.bible --section right
 ```
 
