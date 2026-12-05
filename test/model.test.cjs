@@ -104,3 +104,28 @@ test("an empty activity file produces a blank grid, not a broken one", () => {
   assert.equal(view.empty, true);
   assert.ok(view.cells.every((level) => level === 0));
 });
+
+test("the daily passage is stable within a day and inside the canon", () => {
+  const first = context.dailyReference(kjv, new Date(2026, 11, 5, 0, 5));
+  const last = context.dailyReference(kjv, new Date(2026, 11, 5, 23, 55));
+  assert.equal(first.book, last.book);
+  assert.equal(first.chapter, last.chapter);
+  assert.equal(first.verse, last.verse);
+
+  const picks = new Set();
+  for (let day = 1; day <= 31; day++) {
+    const pick = context.dailyReference(kjv, new Date(2026, 11, day));
+    assert.ok(pick.book >= 0 && pick.book < context.BOOKS.length, `book ${pick.book}`);
+    assert.ok(pick.chapter >= 1 && pick.chapter <= context.BOOKS[pick.book].chapters, `chapter ${pick.chapter}`);
+    const verses = context.chapterVerses(kjv, pick.book, pick.chapter);
+    assert.ok(verses.some((verse) => verse[0] === pick.verse), `verse ${pick.verse} is not in the chapter`);
+    picks.add(`${pick.book}:${pick.chapter}:${pick.verse}`);
+  }
+  assert.ok(picks.size > 24, `a month should not repeat: ${picks.size} distinct picks`);
+});
+
+test("a new local date gives a new passage", () => {
+  const a = context.dailyReference(kjv, new Date(2026, 11, 5));
+  const b = context.dailyReference(kjv, new Date(2026, 11, 6));
+  assert.notEqual(`${a.book}:${a.chapter}:${a.verse}`, `${b.book}:${b.chapter}:${b.verse}`);
+});

@@ -491,3 +491,29 @@ function activityView(activity, now) {
     days: raw
   };
 }
+
+// ---- Daily passage -------------------------------------------------------
+// One passage a day, drawn from the whole canon and seeded by the local
+// calendar date. The same day always gives the same passage, midnight gives a
+// new one, and nothing has to be fetched or stored beforehand: the pick is a
+// pure function of the date, and the panel only remembers which date it last
+// opened on.
+function dailyHash(text, salt) {
+  var value = String(text) + (salt === undefined ? "" : "#" + salt);
+  var hash = 2166136261;
+  for (var i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  return hash >>> 0;
+}
+
+function dailyReference(translation, date) {
+  var key = dateKey(date || new Date());
+  var total = OFFSETS[BOOKS.length];
+  var flat = dailyHash(key, "chapter") % total;
+  var book = 0;
+  while (book + 1 < BOOKS.length && OFFSETS[book + 1] <= flat) book++;
+  var chapter = flat - OFFSETS[book] + 1;
+  var verses = chapterVerses(translation, book, chapter);
+  var verse = 0;
+  if (verses.length) verse = verses[dailyHash(key, "verse") % verses.length][0];
+  return { book: book, chapter: chapter, verse: verse };
+}

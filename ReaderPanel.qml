@@ -39,11 +39,18 @@ Panel {
 
   readonly property int gutter: Style.space(20)
   readonly property int edge: Style.space(8)
+  // Scripture keeps a readable measure: the card is narrower than this, the
+  // full-screen reader centres a column of it instead of running edge to edge.
+  readonly property real readingMeasure: Math.min(Style.space(900), Math.max(0, contentArea.width - root.gutter * 2))
+  readonly property real readingInset: Math.max(root.gutter, Math.round((contentArea.width - readingMeasure) / 2))
   readonly property int footerHeight: editingNote ? Style.space(86) : Style.space(48)
 
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/omarchy"
   readonly property string statePath: stateDir + "/bible.json"
   readonly property string activityPath: stateDir + "/bible-activity.json"
+  // Today's passage lives in its own watched file, so a second bar (one per
+  // monitor) sees the same pick instead of rolling its own.
+  readonly property string dailyPath: stateDir + "/bible-daily.json"
 
   // ---- Canonical position and user data -------------------------------
   property var library: defaultState()
@@ -68,6 +75,13 @@ Panel {
   property string searchIndexId: ""
   property bool editingNote: false
   property string notice: ""
+  // The reader opens as a card or across the whole screen, whichever the
+  // reader last chose; `f`, the header button and Esc trade one for the other.
+  property bool fullscreen: false
+  // Today's passage, as written to dailyPath, and whether this instance still
+  // has to show it (set on the first open of a new local date).
+  property var daily: ({ date: "", book: -1, chapter: 0, verse: 0 })
+  property bool dailyPending: false
   property int pickerBook: 42
   property var cache: ({})
   property var cacheOrder: []
@@ -85,7 +99,8 @@ Panel {
       notes: {},
       redLetters: false,
       fontSize: 18,
-      tracking: true
+      tracking: true,
+      fullscreen: false
     };
   }
 
@@ -148,6 +163,7 @@ Panel {
       next.redLetters = saved.redLetters === true;
       next.fontSize = Math.max(14, Math.min(30, parseInt(saved.fontSize, 10) || 18));
       next.tracking = saved.tracking !== false;
+      next.fullscreen = saved.fullscreen === true;
     }
     root.library = next;
     root.translationId = next.translation;
@@ -159,6 +175,7 @@ Panel {
       root.ensureTranslation();
       if (root.opened) root.recordChapter();
     }
+    if (root.opened) root.checkDaily();
   }
 
   function saveState() {
@@ -172,7 +189,8 @@ Panel {
       notes: root.library.notes,
       redLetters: root.library.redLetters === true,
       fontSize: root.library.fontSize,
-      tracking: root.library.tracking !== false
+      tracking: root.library.tracking !== false,
+      fullscreen: root.library.fullscreen === true
     };
     stateFile.setText(JSON.stringify(saved, null, 2) + "\n");
   }
@@ -301,6 +319,7 @@ Panel {
     root.loadError = "";
     root.rebuild();
     if (root.mode === "search" && root.query) root.runSearch();
+    root.ensureDaily();
   }
 
   FileView {
@@ -493,6 +512,73 @@ Panel {
     root.saveSoon();
   }
 
+  // ---- Fullscreen ------------------------------------------------------
+  // The card and the full-screen reader are the same panel at two sizes, so
+  // everything here (position, highlights, search, notes) survives the move.
+  function toggleFullscreen(force) {
+    var next = force === undefined ? !root.fullscreen : force === true;
+    if (next === root.fullscreen) return;
+    root.fullscreen = next;
+    root.library = Object.assign({}, root.library, { fullscreen: next });
+    root.saveSoon();
+    Qt.callLater(function() { catcher.forceActiveFocus(); });
+  }
+
+  // ---- Daily passage ---------------------------------------------------
+  // One passage a day: the first time the reader opens on a new local date it
+  // lands there, and every later open that day goes back to the reader's own
+  // place. Model.dailyReference seeds the pick from the date, and the date and
+  // passage are kept in dailyPath so every bar instance agrees on both.
+  FileView {
+    id: dailyFile
+    path: root.dailyPath
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.applyDailyFile()
+    onFileChanged: reload()
+  }
+
+  function applyDailyFile() {
+    var saved = null;
+    try { saved = JSON.parse(dailyFile.text()); } catch (e) { saved = null; }
+    var next = { date: "", book: -1, chapter: 0, verse: 0 };
+    if (saved && typeof saved === "object") {
+      next.date = typeof saved.date === "string" ? saved.date : "";
+      next.book = parseInt(saved.book, 10);
+      next.chapter = parseInt(saved.chapter, 10);
+      next.verse = parseInt(saved.verse, 10) || 0;
+    }
+    root.daily = next;
+    if (root.opened) root.ensureDaily();
+  }
+
+  function checkDaily() {
+    if (root.daily.date === Model.dateKey(new Date())) return;
+    root.dailyPending = true;
+    root.ensureDaily();
+  }
+
+  function ensureDaily() {
+    if (!root.dailyPending) return;
+    if (!root.stateLoaded || !root.translation) {
+      root.ensureTranslation();
+      return;
+    }
+    var today = Model.dateKey(new Date());
+    root.dailyPending = false;
+    if (root.daily.date === today) {
+      // Another bar instance opened first and already chose today's passage.
+      root.goTo(root.daily.book, root.daily.chapter, root.daily.verse);
+      return;
+    }
+    var pick = Model.dailyReference(root.translation, new Date());
+    root.daily = { date: today, book: pick.book, chapter: pick.chapter, verse: pick.verse };
+    dailyFile.setText(JSON.stringify(root.daily, null, 2) + "\n");
+    root.goTo(pick.book, pick.chapter, pick.verse);
+    root.notice = "Today: " + Model.referenceLabel(pick.book, pick.chapter, pick.verse);
+    noticeTimer.restart();
+  }
+
   // ---- Modes -----------------------------------------------------------
   function openSearch() {
     root.mode = "search";
@@ -557,6 +643,7 @@ Panel {
 
   function back() {
     if (root.editingNote) { root.cancelNote(); return; }
+    if (root.fullscreen) { root.toggleFullscreen(false); return; }
     if (root.mode !== "read") {
       root.mode = "read";
       root.editingNote = false;
@@ -593,6 +680,7 @@ Panel {
     else if (text === "n" || text === "N") root.startNote();
     else if (text === "y" || text === "Y") root.copyVerse();
     else if (text === "r" || text === "R") root.toggleRedLetters();
+    else if (text === "f" || text === "F") root.toggleFullscreen();
     else if (text === "+" || text === "=") root.adjustFont(1);
     else if (text === "-" || text === "_") root.adjustFont(-1);
     else if (text === "[") root.stepChapter(-1);
@@ -604,8 +692,10 @@ Panel {
   // ---- Bar lifecycle ---------------------------------------------------
   onOpenedChanged: {
     if (root.opened) {
+      root.fullscreen = root.library.fullscreen === true;
       root.ensureTranslation();
       root.recordChapter();
+      root.checkDaily();
       Qt.callLater(function() {
         catcher.forceActiveFocus();
         if (root.mode === "read" && root.selectedVerse > 0) root.scrollToVerse(root.selectedVerse);
@@ -626,6 +716,7 @@ Panel {
     Quickshell.execDetached(["mkdir", "-p", root.stateDir]);
     stateFile.reload();
     activityFile.reload();
+    dailyFile.reload();
   }
 
   Timer { id: noticeTimer; interval: 1600; onTriggered: root.notice = "" }
@@ -657,8 +748,14 @@ Panel {
     focusTarget: catcher
     centerOnBar: true
     padding: 0
-    contentWidth: panel.fittedContentWidth(Style.space(760))
-    contentHeight: panel.fittedContentHeight(Style.space(640))
+    margin: root.fullscreen ? 0 : Style.gapsOut
+    gap: root.fullscreen ? 0 : Style.gapsOut
+    contentWidth: root.fullscreen
+      ? panel.availableCardWidth
+      : panel.fittedContentWidth(Style.space(760))
+    contentHeight: root.fullscreen
+      ? panel.availableCardHeight
+      : panel.fittedContentHeight(Style.space(640))
 
     Rectangle {
       anchors.fill: parent
@@ -710,6 +807,7 @@ Panel {
             spacing: Style.space(2)
 
             PanelActionButton {
+              id: prevButton
               iconText: "󰅁"
               tooltipText: "Previous chapter"
               foreground: root.fg
@@ -719,7 +817,10 @@ Panel {
 
             Item {
               width: title.implicitWidth + Style.space(8)
-              height: Style.space(36)
+              // The row top-aligns its children, so the title takes the same
+              // height as the chevrons: then the text's middle and every icon
+              // beside it share one line instead of the text sitting lower.
+              height: prevButton.height
 
               Text {
                 id: title
@@ -761,6 +862,7 @@ Panel {
           }
 
           PanelActionButton {
+            id: statsButton
             anchors.right: searchButton.left
             anchors.verticalCenter: parent.verticalCenter
             iconText: "▦"
@@ -768,6 +870,16 @@ Panel {
             foreground: root.fg
             fontFamily: root.uiFont
             onClicked: root.openStats()
+          }
+
+          PanelActionButton {
+            anchors.right: statsButton.left
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: root.fullscreen ? "󰊔" : "󰊓"
+            tooltipText: root.fullscreen ? "Back to the card (f)" : "Fullscreen (f)"
+            foreground: root.fg
+            fontFamily: root.uiFont
+            onClicked: root.toggleFullscreen()
           }
         }
 
@@ -838,8 +950,8 @@ Panel {
         ListView {
           id: verseList
           anchors.fill: parent
-          anchors.leftMargin: root.gutter
-          anchors.rightMargin: root.gutter
+          anchors.leftMargin: root.readingInset
+          anchors.rightMargin: root.readingInset
           anchors.topMargin: Style.space(8)
           anchors.bottomMargin: Style.space(8)
           clip: true
@@ -1479,7 +1591,9 @@ Panel {
           anchors.leftMargin: root.gutter
           anchors.verticalCenter: parent.verticalCenter
           text: root.mode === "read"
-            ? "j/k verse · h/l chapter · g go · / search · s activity"
+            ? (root.fullscreen
+              ? "j/k verse · h/l chapter · g go · / search · s activity · Esc card"
+              : "j/k verse · h/l chapter · g go · / search · s activity · f fullscreen")
             : "Esc back"
           color: root.muted
           font.family: root.uiFont
