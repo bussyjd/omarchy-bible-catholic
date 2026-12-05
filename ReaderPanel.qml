@@ -51,6 +51,8 @@ Panel {
   // Today's passage lives in its own watched file, so a second bar (one per
   // monitor) sees the same pick instead of rolling its own.
   readonly property string dailyPath: stateDir + "/bible-daily.json"
+  // Verse cards are written here before they go to the clipboard.
+  readonly property string shareDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-bible"
 
   // ---- Canonical position and user data -------------------------------
   property var library: defaultState()
@@ -524,6 +526,54 @@ Panel {
     Qt.callLater(function() { catcher.forceActiveFocus(); });
   }
 
+  // ---- Share -----------------------------------------------------------
+  // A verse as an image card or a line of text. Everything is local: the card
+  // is drawn by the panel, saved under the cache dir and handed to the
+  // clipboard, so sharing never touches the network.
+  function shareVerse() {
+    var row = root.selectedVerseData();
+    return {
+      reference: Model.referenceLabel(root.book, root.chapter, root.selectedVerse || 0, row ? row[1] : 0),
+      body: row ? Model.plainText(row) : "",
+      translation: Model.translationAbbrev(root.translationId)
+    };
+  }
+
+  function openShare() {
+    if (!root.selectedVerse) {
+      for (var i = 0; i < root.chapterItems.length; i++) {
+        if (root.chapterItems[i].type === "verse") { root.selectedVerse = root.chapterItems[i].number; break; }
+      }
+    }
+    root.mode = "share";
+    Qt.callLater(function() { catcher.forceActiveFocus(); });
+  }
+
+  function copyShareText() {
+    var shared = root.shareVerse();
+    if (!shared.body) return;
+    copyProc.command = ["wl-copy", shared.body + " (" + shared.reference + ", " + shared.translation + ")"];
+    copyProc.running = true;
+    root.notice = "Verse copied";
+    noticeTimer.restart();
+  }
+
+  function copyShareImage() {
+    var shared = root.shareVerse();
+    if (!shared.body) return;
+    var slug = shared.reference.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    var path = root.shareDir + "/" + (slug === "" ? "verse" : slug) + ".png";
+    shareCardGrab.grabToImage(function(result) {
+      if (!result || !result.saveToFile(path)) {
+        root.notice = "Could not draw the card";
+        noticeTimer.restart();
+        return;
+      }
+      imageCopy.command = ["sh", "-c", "wl-copy --type image/png < '" + path + "'"];
+      imageCopy.running = true;
+    });
+  }
+
   // ---- Daily passage ---------------------------------------------------
   // One passage a day: the first time the reader opens on a new local date it
   // lands there, and every later open that day goes back to the reader's own
@@ -670,6 +720,10 @@ Panel {
   }
 
   function handleText(text) {
+    if (root.mode === "share") {
+      if (text === "t" || text === "T") root.copyShareText();
+      return;
+    }
     if (root.mode !== "read") return;
     if (text === "g" || text === "G") root.openJump();
     else if (text === "c" || text === "C") root.openBooks();
@@ -681,6 +735,7 @@ Panel {
     else if (text === "y" || text === "Y") root.copyVerse();
     else if (text === "r" || text === "R") root.toggleRedLetters();
     else if (text === "f" || text === "F") root.toggleFullscreen();
+    else if (text === "i" || text === "I") root.openShare();
     else if (text === "+" || text === "=") root.adjustFont(1);
     else if (text === "-" || text === "_") root.adjustFont(-1);
     else if (text === "[") root.stepChapter(-1);
@@ -714,6 +769,7 @@ Panel {
 
   Component.onCompleted: {
     Quickshell.execDetached(["mkdir", "-p", root.stateDir]);
+    Quickshell.execDetached(["mkdir", "-p", root.shareDir]);
     stateFile.reload();
     activityFile.reload();
     dailyFile.reload();
@@ -722,6 +778,14 @@ Panel {
   Timer { id: noticeTimer; interval: 1600; onTriggered: root.notice = "" }
 
   Process { id: copyProc }
+
+  Process {
+    id: imageCopy
+    onExited: function(code) {
+      root.notice = code === 0 ? "Verse card copied" : "wl-copy could not take the image";
+      noticeTimer.restart();
+    }
+  }
 
   FontLoader { id: literata; source: Qt.resolvedUrl("fonts/Literata.ttf") }
   FontLoader { id: literataItalic; source: Qt.resolvedUrl("fonts/Literata-Italic.ttf") }
@@ -775,7 +839,8 @@ Panel {
         onMoveRequested: function(dx, dy) { root.handleMove(dx, dy) }
         onCloseRequested: root.back()
         onReturnRequested: {
-          if (root.mode === "search") root.openResult(root.resultIndex);
+          if (root.mode === "share") root.copyShareImage();
+          else if (root.mode === "search") root.openResult(root.resultIndex);
           else if (root.mode === "jump") root.confirmJump();
           else if (root.mode === "read" && root.selectedVerse > 0) root.copyVerse();
         }
@@ -1337,6 +1402,116 @@ Panel {
           }
         }
 
+        // ---- Share -----------------------------------------------------
+        Item {
+          id: sharePage
+          anchors.fill: parent
+          visible: root.mode === "share"
+
+          readonly property var shared: root.shareVerse()
+          readonly property real fit: {
+            var byWidth = (width - root.gutter * 4) / shareCardPreview.width;
+            var byHeight = (height - Style.space(128)) / shareCardPreview.height;
+            return Math.max(0.16, Math.min(0.62, Math.min(byWidth, byHeight)));
+          }
+
+          Item {
+            id: sharePreview
+            width: Math.round(shareCardPreview.width * sharePage.fit)
+            height: Math.round(shareCardPreview.height * sharePage.fit)
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: Style.space(6)
+            clip: true
+
+            ShareCard {
+              id: shareCardPreview
+              scale: sharePage.fit
+              transformOrigin: Item.TopLeft
+              reference: sharePage.shared.reference
+              body: sharePage.shared.body
+              translation: sharePage.shared.translation
+              serif: root.serif
+            }
+          }
+
+          Row {
+            anchors {
+              top: sharePreview.bottom
+              topMargin: Style.space(14)
+              horizontalCenter: parent.horizontalCenter
+            }
+            spacing: Style.space(10)
+
+            Rectangle {
+              width: imageLabel.implicitWidth + Style.space(26)
+              height: Style.space(32)
+              radius: Style.cornerRadius
+              color: Util.alpha(root.accent, 0.16)
+
+              Text {
+                id: imageLabel
+                anchors.centerIn: parent
+                text: "Copy image"
+                color: root.accent
+                font.family: root.uiFont
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.copyShareImage()
+              }
+            }
+
+            Rectangle {
+              width: textLabel.implicitWidth + Style.space(26)
+              height: Style.space(32)
+              radius: Style.cornerRadius
+              color: Util.alpha(root.fg, 0.08)
+
+              Text {
+                id: textLabel
+                anchors.centerIn: parent
+                text: "Copy text"
+                color: root.fg
+                font.family: root.uiFont
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.copyShareText()
+              }
+            }
+          }
+
+          Text {
+            anchors {
+              top: sharePreview.bottom
+              topMargin: Style.space(56)
+              horizontalCenter: parent.horizontalCenter
+            }
+            text: "Enter copies the image · t copies the text · Esc back"
+            color: root.muted
+            font.family: root.uiFont
+            font.pixelSize: Style.font.caption
+          }
+
+          // Laid out at full size and parked off screen: this is the one that
+          // is rendered into the PNG.
+          ShareCard {
+            id: shareCardGrab
+            x: -4000
+            reference: sharePage.shared.reference
+            body: sharePage.shared.body
+            translation: sharePage.shared.translation
+            serif: root.serif
+          }
+        }
+
         // ---- Reading activity ------------------------------------------
         Item {
           id: statsPage
@@ -1592,8 +1767,8 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           text: root.mode === "read"
             ? (root.fullscreen
-              ? "j/k verse · h/l chapter · g go · / search · s activity · Esc card"
-              : "j/k verse · h/l chapter · g go · / search · s activity · f fullscreen")
+              ? "j/k verse · h/l chapter · g go · / search · s activity · i share · Esc card"
+              : "j/k verse · h/l chapter · g go · / search · s activity · i share · f fullscreen")
             : "Esc back"
           color: root.muted
           font.family: root.uiFont
@@ -1683,6 +1858,14 @@ Panel {
             foreground: root.fg
             fontFamily: root.uiFont
             onClicked: root.copyVerse()
+          }
+
+          PanelActionButton {
+            iconText: "\uf03e"
+            tooltipText: "Share a verse card (i)"
+            foreground: root.fg
+            fontFamily: root.uiFont
+            onClicked: root.openShare()
           }
         }
 

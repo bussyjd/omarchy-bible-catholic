@@ -2,7 +2,7 @@
 
 ![The Bible panel on John 3](preview.png)
 
-A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader; the panel holds seven public-domain translations, live search, highlights, notes and bookmarks, and opens full screen when you want the whole page. No network, no account, no copyrighted text.
+A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader; the panel holds seven public-domain translations, live search, highlights, notes and bookmarks, opens full screen when you want the whole page, and turns the verse you are on into a shareable card. No network, no account, no copyrighted text.
 
 ## Install
 
@@ -31,6 +31,7 @@ The plugin registers the IPC target `sero.bible`, so `omarchy-shell shell toggle
 - **Jump** — `g` accepts references with fuzzy book names: `jn 3:16`, `Rom 8`, `1co13`, even `revalation 21`.
 - **Study** — six highlight colours, bookmarks, and a note per verse. Copy puts the verse and reference on the clipboard.
 - **Activity** — a twenty-week reading grid with chapters, active days, streak and this week. Private: dates, chapter references and counts stay in a local file, with no network calls.
+- **Share** — `i` opens a verse card: the passage typeset on a 900×1200 card with its reference and translation. Enter (or **Copy image**) puts the PNG on the clipboard to paste anywhere; `t` (or **Copy text**) copies the verse with its reference. Cards are drawn locally in `~/.cache/omarchy-bible/`, and nothing is uploaded.
 - **Fullscreen** — `f` or the header button fills the screen (up to the bar); the reader remembers which size you left it in, and Esc returns to the card.
 - **Passage of the day** — the first time the panel opens on a new local date it lands on a passage drawn for that date from the whole canon. The same day always gives the same passage, midnight gives a new one, and later opens that day go back to your own place.
 - **Book picker** — click the chapter title for all 66 books and their chapters.
@@ -54,12 +55,14 @@ This is a companion panel, not a replacement for bible-rs. It keeps the reader, 
 | `t` | Cycle translation |
 | `s` | Reading activity dashboard |
 | `f` | Fullscreen / back to the card |
+| `i` | Share the selected verse as a card |
 | `r` | Toggle red letters |
 | `+` / `-` | Larger / smaller text |
 | `g` | Jump to a reference |
 | `c` | Book and chapter picker |
 | `/` | Search |
 | `Esc` | Back: fullscreen to the card, a mode to the reader, then close |
+| `Enter` | In the share view, copy the card image |
 
 Enter in the reader copies the selected verse. Middle-clicking the bar mark copies the current reference.
 
