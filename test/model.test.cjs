@@ -25,7 +25,7 @@ function chapter(translation, book, number) {
 }
 
 test("the canon carries the deuterocanon and the pseudepigrapha", () => {
-  assert.equal(context.CANON.length, 86);
+  assert.equal(context.CANON.length, 97);
   assert.ok(context.canonBook("tob"));
   assert.ok(context.canonBook("sir"));
   assert.ok(context.canonBook("1en"));
@@ -213,6 +213,38 @@ test("a new local date gives a new passage", () => {
   assert.notEqual(`${a.book}:${a.chapter}:${a.verse}`, `${b.book}:${b.chapter}:${b.verse}`);
 });
 
+test("the Gnostic Gospels are their own translation at the end of the canon", () => {
+  const gnos = load("gnostic");
+  assert.equal(gnos.books.length, 11);
+  assert.equal(context.bookList(gnos).length, 11);
+  assert.equal(context.hasBook(gnos, "gth"), true);
+  assert.equal(context.hasBook(kjva, "gth"), false);
+  assert.equal(context.nextBook(gnos, "gemypt", -1), "dialsav");
+  assert.deepEqual(Array.from(context.libraryGroups(gnos), (group) => group.title), ["Gnostic Gospels"]);
+  assert.equal(context.libraryGroups(gnos)[0].books.length, 11);
+  assert.equal(context.chapterCount(gnos, "gth"), 1);
+  assert.equal(context.chapterVerses(gnos, "gth", 1).length, 114);
+  assert.equal(context.chapterVerses(gnos, "gphil", 1).length, 100);
+  assert.equal(context.chapterVerses(gnos, "apocjn", 1).length, 27);
+  assert.match(context.plainText(context.verseData(gnos, "gth", 1, 1)), /^And he said/);
+  assert.match(context.plainText(context.verseData(gnos, "gmary", 1, 1)), /matter/);
+});
+
+test("a one-chapter book is cited by name and a number after it is a verse", () => {
+  const gnos = load("gnostic");
+  assert.equal(context.referenceLabel(gnos, "gth", 1, 34), "Gospel of Thomas 34");
+  assert.equal(context.referenceLabel(gnos, "jub", 1, 1), "Jubilees 1:1");
+  assert.equal(context.chapterLabel(gnos, "gth", 1), "Gospel of Thomas");
+  assert.equal(context.chapterLabel(kjv, "jud", 1), "Jude");
+  const parsed = context.parseReference("thomas 34", "gen", gnos);
+  assert.deepEqual(plain(parsed), { book: "gth", chapter: 1, verse: 34, end: 34 });
+  const jude = context.parseReference("jude 5", "gen", kjv);
+  assert.deepEqual(plain(jude), { book: "jud", chapter: 1, verse: 5, end: 5 });
+  const verseOnly = context.parseReference("12", "gth", gnos);
+  assert.deepEqual(plain(verseOnly), { book: "gth", chapter: 1, verse: 12, end: 12 });
+  assert.equal(context.canonReference("gth", 1, 34), "Gospel of Thomas 34");
+});
+
 test("numbered state files migrate to book ids", () => {
   const saved = {
     version: 1,
@@ -393,15 +425,19 @@ test("the library lists the whole canon and says which translation opens a book"
   const rows = context.libraryRows(kjv, "");
   const groups = rows.filter((row) => row.type === "group");
   assert.deepEqual(plain(groups.map((row) => [row.title, row.count, row.total])), [
-    ["Old Testament", 39, 39], ["Deuterocanon", 0, 18], ["New Testament", 27, 27], ["Pseudepigrapha", 0, 2],
+    ["Old Testament", 39, 39], ["Deuterocanon", 0, 18], ["New Testament", 27, 27],
+    ["Pseudepigrapha", 0, 2], ["Gnostic Gospels", 0, 11],
   ]);
-  assert.equal(rows.filter((row) => row.type === "book").length, 86);
+  assert.equal(rows.filter((row) => row.type === "book").length, 97);
   const tobit = rows.find((row) => row.id === "tob");
   assert.equal(tobit.available, false);
   assert.equal(tobit.via, "kjva");
   assert.equal(tobit.viaAbbrev, "KJVA");
   const enoch = rows.find((row) => row.id === "1en");
   assert.equal(enoch.viaAbbrev, "APOC");
+  const thomas = rows.find((row) => row.id === "gth");
+  assert.equal(thomas.available, false);
+  assert.equal(thomas.viaAbbrev, "GNOS");
   assert.equal(rows.find((row) => row.id === "estg").first, 10);
   assert.equal(rows.find((row) => row.id === "jhn").available, true);
   const sections = rows.filter((row) => row.type === "section").map((row) => row.title);

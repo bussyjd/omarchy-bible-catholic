@@ -2,7 +2,7 @@
 
 ![The Bible panel on John 1](preview.png)
 
-A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader that turns pages instead of scrolling; the panel holds nine public-domain translations and 86 books — the Protestant canon plus the deuterocanon and pseudepigrapha read in other traditions — a library, a verse of the day, live search, highlights, notes and bookmarks, opens full screen as a two-page spread, and turns the verse you are on into a shareable card. No network, no account, no copyrighted text.
+A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader that turns pages instead of scrolling; the panel holds nine public-domain translations, the wider canon and a Gnostic reading edition — 97 books in all, from the Protestant canon through the deuterocanon and pseudepigrapha to the Gnostic Gospels at the end — a library, a verse of the day, live search, highlights, notes and bookmarks, opens full screen as a two-page spread, and turns the verse you are on into a shareable card. No network, no account.
 
 ## Install
 
@@ -26,8 +26,8 @@ The plugin registers the IPC target `sero.bible`, so `omarchy-shell shell toggle
 ## What it does
 
 - **Pages** — a chapter is set as pages, not a scroll. Each verse starts on its own row with its number hung in the margin, a little air between verses, section headings, poetry indents with turnover lines, the KJV's translator italics, and the words of Christ in red when you press `r`. Scripture is set a step dimmer than the titles, numbers and controls around it, at a 1.6 line height. A page never breaks inside a verse. The folio under the text says where you are (`3 / 6`), and the last page turn carries on into the next chapter. Literata is bundled for Scripture; everything else follows the bar font and the theme's colours.
-- **Library** — `c`, or a click on the title. Every book of the wider canon under Old Testament, Deuterocanon, New Testament and Pseudepigrapha, with a chapter grid beside it and a *Continue reading* list of the places you were last on top. Type to filter (`tob`, `1 cor`), or type a reference (`jn 3:16`) and press Enter. A book the open translation does not print says which one does, and opens in it.
-- **Translations** — KJV, WEB, BSB, ASV, YLT, DBY and WBS, all public domain. KJVA carries the KJV with the 1611 Apocrypha; APOC adds 3 and 4 Maccabees, the Letter of Jeremiah, Psalm 151, 1 Enoch and Jubilees. `t` goes to the next one, `T` or the header pill lists them. Switching keeps the book, chapter and verse.
+- **Library** — `c`, or a click on the title. Every book of the wider canon under Old Testament, Deuterocanon, New Testament, Pseudepigrapha and Gnostic Gospels, with a chapter grid beside it and a *Continue reading* list of the places you were last on top. Type to filter (`tob`, `1 cor`), or type a reference (`jn 3:16`) and press Enter. A book the open translation does not print says which one does, and opens in it.
+- **Translations** — KJV, WEB, BSB, ASV, YLT, DBY and WBS, all public domain. KJVA carries the KJV with the 1611 Apocrypha; APOC adds 3 and 4 Maccabees, the Letter of Jeremiah, Psalm 151, 1 Enoch and Jubilees; GNOS adds the eleven Gnostic Gospels at the end of the library. `t` goes to the next one, `T` or the header pill lists them. Switching keeps the book, chapter and verse.
 - **Verse of the day** — the first time the panel opens on a new local date it shows a card: the verse, its reference, the translation and the date, with **Read in context**, **Another verse** and **Dismiss**. It never moves your place: dismissing it leaves you where you stopped reading, and only *Read in context* goes to the passage (Backspace comes back). The same day always gives the same verse; *Another verse* draws a new one and that choice is kept for the day. The sun in the header, or `d`, shows the card again at any time.
 - **Search** — `/` searches the whole translation as you type, or only the open book (Tab). Every word must appear; `"exact phrase"` and `-excluded` work. Results show a snippet and jump to the verse.
 - **Jump** — `g` accepts references with fuzzy book names: `jn 3:16`, `Rom 8`, `1co13`, even `revalation 21`. Backspace returns to where you were.
@@ -40,7 +40,7 @@ The plugin registers the IPC target `sero.bible`, so `omarchy-shell shell toggle
 
 ## Scope
 
-This is a companion panel, not a replacement for bible-rs. It keeps the reader, all nine bundled translations, search and the study marks. Parallel columns, compare view, licensed/online translation import, and JSON/Markdown export stay in the native app.
+This is a companion panel, not a replacement for bible-rs. It keeps the reader, all ten bundled translations, search and the study marks. Parallel columns, compare view, licensed/online translation import, and JSON/Markdown export stay in the native app.
 
 ## Keys
 
@@ -97,27 +97,35 @@ The plugin writes only `bible.json`, `bible-activity.json` and `bible-daily.json
 
 ## Dependencies
 
-None at runtime. Everything the panel reads is committed: the nine translation JSON files, Literata, and the QML. `python3` with `zstandard` plus `curl` are only needed to rebuild the text from bible-rs's `.bbl` sources.
+None at runtime. Everything the panel reads is committed: the ten translation JSON files, Literata, and the QML. `python3` with `zstandard` plus `curl` are only needed to rebuild the text from bible-rs's `.bbl` sources.
 
 ## Data
 
-`data/<id>.json` holds one translation: a `books` list (`[id, name, abbr, chapters, firstChapter, source]`) and a flat `chapters` array in that book order. The original seven 66-book translations come from bible-rs's pinned `.bbl` files via `tools/build_data.py`, which keeps the paragraph, poetry and character-span marks and rewrites byte offsets to QML string indices. The two extended translations come from `tools/build_extras.py`:
+`data/<id>.json` holds one translation: a `books` list (`[id, name, abbr, chapters, firstChapter, source]`) and a flat `chapters` array in that book order. The original seven 66-book translations come from bible-rs's pinned `.bbl` files via `tools/build_data.py`, which keeps the paragraph, poetry and character-span marks and rewrites byte offsets to QML string indices. The three extended translations come from `tools/build_extras.py` (KJVA and APOC) and `tools/build_gnostic.py` (GNOS):
 
 - **KJVA** — the eBible.org King James Version + Apocrypha USFM, with the bundled KJV text for the 66 shared books.
 - **APOC** — 3 and 4 Maccabees, the Letter of Jeremiah and Psalm 151 from Brenton's Septuagint, plus 1 Enoch and Jubilees in R. H. Charles's 1913 translation. `tools/usfm.py` converts the USFM.
+- **GNOS** — the eleven Gnostic Gospels, from the [gnostic-gospels reading edition](https://github.com/sybil-solutions/gnostic-gospels) wiki. `tools/build_gnostic.py` converts its Markdown; the translations and their rights are listed in [LICENSES.md](LICENSES.md).
 
 To refresh everything:
 
 ```bash
 tools/fetch_sources.sh   # the seven bible-rs translations
 tools/fetch_extras.sh    # KJVA, Brenton and Charles
+tools/fetch_gnostic.sh   # the Gnostic Gospels reading edition
 ```
 
 The generated files are committed so installing the plugin needs no Python, Rust or network. See [LICENSES.md](LICENSES.md) for every translation notice and the Literata OFL.
 
 ## Canon
 
-The panel knows 86 books. A translation carries only the books it actually prints, so the library is per-translation: 66 in the seven classic translations, 80 in KJVA, and 6 in APOC. Book ids are stable across translations (`tob`, `sir`, `1en`), which is what highlights, notes, bookmarks and reading history are keyed on, so switching translations keeps your place and your marks. Books a translation does not carry stay visible in the library with the translation that can open them.
+The panel knows 97 books. A translation carries only the books it actually prints, so the library is per-translation: 66 in the seven classic translations, 80 in KJVA, 6 in APOC, and 11 in GNOS. Book ids are stable across translations (`tob`, `sir`, `1en`), which is what highlights, notes, bookmarks and reading history are keyed on, so switching translations keeps your place and your marks. Books a translation does not carry stay visible in the library with the translation that can open them.
+
+## Gnostic Gospels
+
+The eleven texts sit in their own group at the end of the library, after the pseudepigrapha: Thomas, Mary, Truth, the Apocryphon of John, Philip, Judas, the Hypostasis of the Archons, On the Origin of the World, the Thunder Perfect Mind, the Dialogue of the Savior and the Gospel of the Egyptians. Each is one chapter; Thomas and Philip keep their numbered sayings, the Apocryphon keeps its numbered sections, and Mary and Judas keep their manuscript page numbers as headings.
+
+Two of the translations are public domain (Mattison's Mary and Judas); the rest are twentieth-century scholarly translations published openly by the Coptic Gnostic Library Project. They are included with attribution as a local reading edition — see [LICENSES.md](LICENSES.md) before redistributing.
 
 ## Layout
 
@@ -136,10 +144,10 @@ Theme.qml            tones mixed from the bar's theme
 Caps.qml, Pill.qml   small-caps label and header pill
 Model.js             canon, reference parser, chapter flow and pagination, library rows, search, state migration
 spacer.png           one transparent pixel that pads the verse-number column
-data/*.json          nine public-domain translations
+data/*.json          ten translations (nine public domain, one mixed)
 fonts/               Literata (OFL)
 test/                node --test test/
-tools/               source fetch and .bbl / USFM → JSON converters
+tools/               source fetch and .bbl / USFM / Markdown → JSON converters
 ```
 
 ## License

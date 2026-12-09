@@ -73,6 +73,27 @@ Sir Lancelot C. L. Brenton, *The Septuagint with Apocrypha: Greek and English* (
 
 Both books are canonical in the Ethiopian Orthodox Tewahedo Church. Charles's editorial brackets are kept.
 
+## Gnostic Gospels (GNOS)
+
+- License: mixed. Two texts are public domain; the rest are copyrighted scholarly translations, included with attribution. See below.
+- Source: the *Gnostic Gospels* reading edition, <https://github.com/sybil-solutions/gnostic-gospels>, whose wiki carries the same text as its PDFs. Each translation is the one named by that edition.
+
+| Text | Translator | Source |
+| --- | --- | --- |
+| Gospel of Thomas | Thomas O. Lambdin (1959) | <https://earlychristianwritings.com/text/thomas-lambdin.html> |
+| Gospel of Mary | Mark M. Mattison (public domain) | <https://www.gospels.net/mary> |
+| Gospel of Truth | Harold W. Attridge & George W. MacRae | <https://gnosis.org/naghamm/gostruth.html> |
+| Apocryphon of John | Michael Waldstein & Frederik Wisse (long recension) | <https://gnosis.org/naghamm/apocjn-long.html> |
+| Gospel of Philip | Wesley W. Isenberg | <https://earlychristianwritings.com/text/gospelphilip.html> |
+| Gospel of Judas | Mark M. Mattison (public domain) | <https://www.gospels.net/judas> |
+| Hypostasis of the Archons | Bentley Layton | <https://gnosis.org/naghamm/hypostas.html> |
+| On the Origin of the World | Hans-Gebhard Bethge & Bentley Layton | <https://gnosis.org/naghamm/origin.html> |
+| The Thunder, Perfect Mind | George W. MacRae | <https://gnosis.org/naghamm/thunder.html> |
+| Dialogue of the Savior | Stephen Emmel | <https://gnosis.org/naghamm/dialog.html> |
+| Gospel of the Egyptians | Alexander Böhlig & Frederik Wisse | <https://gnosis.org/naghamm/goseqypt.html> |
+
+The Lambdin, Attridge & MacRae, Waldstein & Wisse, Isenberg, Layton, Bethge & Layton, MacRae, Emmel and Böhlig & Wisse translations come from the Coptic Gnostic Library Project and are published openly at the sites above; the translation text remains under that project's copyright. They are included here, with attribution, as a local reading edition. Check the rights before redistributing this data. The Mattison translations of Mary and Judas are public domain.
+
 ## Literata
 
 Copyright 2022 The Literata Project Authors (https://github.com/googlefonts/literata).

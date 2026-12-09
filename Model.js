@@ -107,7 +107,19 @@ var CANON = [
   { id: "rev", name: "Revelation", abbr: "Rev", chapters: 22, group: "Apocalypse", aliases: ["rev", "re", "rv", "revelations", "apocalypse", "apoc"] },
 
   { id: "1en", name: "1 Enoch", abbr: "1 En", chapters: 108, group: "Pseudepigrapha", aliases: ["1enoch", "1en", "enoch", "ethiopicenoch"] },
-  { id: "jub", name: "Jubilees", abbr: "Jub", chapters: 50, group: "Pseudepigrapha", aliases: ["jubilees", "jub", "littlegenesis", "leptogenesis"] }
+  { id: "jub", name: "Jubilees", abbr: "Jub", chapters: 50, group: "Pseudepigrapha", aliases: ["jubilees", "jub", "littlegenesis", "leptogenesis"] },
+
+  { id: "gth", name: "Gospel of Thomas", abbr: "Thom", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofthomas", "thomas", "gth", "gthomas"] },
+  { id: "gmary", name: "Gospel of Mary", abbr: "Mary", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofmary", "mary", "gmary", "marymagdalene"] },
+  { id: "gtruth", name: "Gospel of Truth", abbr: "Truth", chapters: 1, group: "Gnostic Gospels", aliases: ["gospeloftruth", "truth", "gtruth"] },
+  { id: "apocjn", name: "Apocryphon of John", abbr: "Ap. John", chapters: 1, group: "Gnostic Gospels", aliases: ["apocryphonofjohn", "apocryphon", "secretbookofjohn", "apocjn", "apjohn"] },
+  { id: "gphil", name: "Gospel of Philip", abbr: "G.Phil", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofphilip", "gphilip", "gphil", "philipp"] },
+  { id: "gjudas", name: "Gospel of Judas", abbr: "Judas", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofjudas", "gjudas", "judasiscariot"] },
+  { id: "hyparch", name: "Hypostasis of the Archons", abbr: "Hyp. Arch.", chapters: 1, group: "Gnostic Gospels", aliases: ["hypostasisofthearchons", "hypostasis", "hyparch", "realityoftherulers"] },
+  { id: "origin", name: "On the Origin of the World", abbr: "Origin", chapters: 1, group: "Gnostic Gospels", aliases: ["ontheoriginoftheworld", "originoftheworld", "origin"] },
+  { id: "thunder", name: "The Thunder, Perfect Mind", abbr: "Thunder", chapters: 1, group: "Gnostic Gospels", aliases: ["thunderperfectmind", "thunder", "perfectmind"] },
+  { id: "dialsav", name: "Dialogue of the Savior", abbr: "Dialogue", chapters: 1, group: "Gnostic Gospels", aliases: ["dialogueofthesavior", "dialogue", "dialsav"] },
+  { id: "gemypt", name: "Gospel of the Egyptians", abbr: "Egyptians", chapters: 1, group: "Gnostic Gospels", aliases: ["gospeloftheegyptians", "egyptians", "gemypt", "holybook"] }
 ];
 
 // Group order for a library. A translation only shows the groups it carries.
@@ -115,7 +127,8 @@ var GROUPS = [
   { id: "ot", title: "Old Testament", match: ["Law", "History", "Wisdom", "Major prophets", "Minor prophets"] },
   { id: "deutero", title: "Deuterocanon", match: ["Deuterocanon"] },
   { id: "nt", title: "New Testament", match: ["Gospels", "Letters", "Apocalypse"] },
-  { id: "pseudo", title: "Pseudepigrapha", match: ["Pseudepigrapha"] }
+  { id: "pseudo", title: "Pseudepigrapha", match: ["Pseudepigrapha"] },
+  { id: "gnostic", title: "Gnostic Gospels", match: ["Gnostic Gospels"] }
 ];
 
 // The first 66 ids, in the order schema-1 state files numbered books. Saved
@@ -123,7 +136,8 @@ var GROUPS = [
 var LEGACY_IDS = [];
 (function() {
   for (var i = 0; i < CANON.length; i++) {
-    if (CANON[i].group !== "Deuterocanon" && CANON[i].group !== "Pseudepigrapha")
+    if (CANON[i].group !== "Deuterocanon" && CANON[i].group !== "Pseudepigrapha" &&
+        CANON[i].group !== "Gnostic Gospels")
       LEGACY_IDS.push(CANON[i].id);
   }
 })();
@@ -137,7 +151,8 @@ var TRANSLATIONS = [
   { id: "dby", abbrev: "DBY", name: "Darby Translation" },
   { id: "wbs", abbrev: "WBS", name: "Webster Bible" },
   { id: "kjva", abbrev: "KJVA", name: "King James Version + Apocrypha", extended: true },
-  { id: "apocrypha", abbrev: "APOC", name: "Apocrypha & Pseudepigrapha", extended: true }
+  { id: "apocrypha", abbrev: "APOC", name: "Apocrypha & Pseudepigrapha", extended: true },
+  { id: "gnostic", abbrev: "GNOS", name: "Gnostic Gospels", extended: true }
 ];
 
 // ---- Canon lookup ------------------------------------------------------
@@ -285,13 +300,17 @@ function translationFor(translationId, id) {
 // before KJVA has been loaded.
 var BOOKS_IN = {
   kjva: ["1es", "2es", "tob", "jdt", "estg", "wis", "sir", "bar", "s3y", "sus", "bel", "man", "1ma", "2ma"],
-  apocrypha: ["3ma", "4ma", "lje", "ps151", "1en", "jub"]
+  apocrypha: ["3ma", "4ma", "lje", "ps151", "1en", "jub"],
+  gnostic: ["gth", "gmary", "gtruth", "apocjn", "gphil", "gjudas", "hyparch", "origin",
+            "thunder", "dialsav", "gemypt"]
 };
 function hasBookLoaded(translationId, id) {
   var meta = CANON_BY_ID[id];
   if (!meta) return false;
-  var core = meta.group !== "Deuterocanon" && meta.group !== "Pseudepigrapha";
+  var core = meta.group !== "Deuterocanon" && meta.group !== "Pseudepigrapha" &&
+    meta.group !== "Gnostic Gospels";
   if (translationId === "apocrypha") return (BOOKS_IN.apocrypha || []).indexOf(id) >= 0;
+  if (translationId === "gnostic") return (BOOKS_IN.gnostic || []).indexOf(id) >= 0;
   if (translationId === "kjva") return core || (BOOKS_IN.kjva || []).indexOf(id) >= 0;
   return core;
 }
@@ -365,13 +384,16 @@ function chapterLabel(translation, id, chapter) {
   var name = bookName(translation, id);
   if (id === "psa") name = "Psalm";
   if (id === "ps151") return "Psalm 151";
+  // A book of one chapter is cited by its name alone: "Jude", "Thomas".
+  if (chapterCount(translation, id) === 1 && chapter === firstChapter(translation, id)) return name;
   return name + " " + chapter;
 }
 
 function referenceLabel(translation, id, chapter, verse, end) {
   var label = chapterLabel(translation, id, chapter);
+  var single = chapterCount(translation, id) === 1 && chapter === firstChapter(translation, id);
   if (verse !== undefined && verse !== null && verse > 0)
-    label += ":" + verse + (end && end !== verse ? "-" + end : "");
+    label += (single ? " " : ":") + verse + (end && end !== verse ? "-" + end : "");
   return label;
 }
 
@@ -681,6 +703,8 @@ function parseReference(input, currentBook, translation) {
   if (verseOnly && currentBook) {
     var vc = parseInt(verseOnly[1], 10);
     var vv = verseOnly[2] ? parseInt(verseOnly[2], 10) : 0;
+    if (!verseOnly[2] && chapterCount(translation, currentBook) === 1)
+      return { book: currentBook, chapter: firstChapter(translation, currentBook), verse: vc, end: vc };
     return {
       book: currentBook,
       chapter: clamp(vc, firstChapter(translation, currentBook), firstChapter(translation, currentBook) + chapterCount(translation, currentBook) - 1),
@@ -697,6 +721,10 @@ function parseReference(input, currentBook, translation) {
   var book = findBook(match[1], translation);
   if (!book) return null;
   var first = firstChapter(translation, book);
+  var single = chapterCount(translation, book) === 1;
+  // "Thomas 34" and "Jude 5" are a verse in a one-chapter book, not chapter 34.
+  if (single && !match[3])
+    return { book: book, chapter: first, verse: match[2] ? parseInt(match[2], 10) : 0, end: match[2] ? parseInt(match[2], 10) : 0 };
   var chapter = match[2] ? parseInt(match[2], 10) : first;
   chapter = clamp(chapter, first, first + chapterCount(translation, book) - 1);
   var verse = match[3] ? parseInt(match[3], 10) : 0;
@@ -992,7 +1020,8 @@ function bookContext(id) {
 function canonReference(id, chapter, verse) {
   var meta = CANON_BY_ID[id];
   if (!meta) return "";
-  if (id === "ps151") return "Psalm 151" + (verse > 0 ? ":" + verse : "");
+  if (id === "ps151") return "Psalm 151" + (verse > 0 ? " " + verse : "");
+  if (meta.chapters === 1) return meta.name + (verse > 0 ? " " + verse : "");
   var label = (id === "psa" ? "Psalm" : meta.name) + " " + chapter;
   return verse > 0 ? label + ":" + verse : label;
 }
