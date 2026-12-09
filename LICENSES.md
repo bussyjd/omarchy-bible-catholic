@@ -51,6 +51,28 @@ The World English Bible is in the public domain. “World English Bible” is a 
 
 Young's Literal Translation (Robert Young, 1898). Public domain.
 
+## King James Version + Apocrypha (KJVA)
+
+- License: Public Domain (outside the United Kingdom)
+- Source: eBible.org `eng-kjv` USFM, <https://ebible.org/Scriptures/eng-kjv_usfm.zip>
+
+The 1769 KJV text with the books of the 1611 Apocrypha: 1 and 2 Esdras, Tobit, Judith, the Rest of Esther, Wisdom, Ecclesiasticus, Baruch (with the Epistle of Jeremiah), the Song of the Three, Susanna, Bel and the Dragon, the Prayer of Manasseh, and 1 and 2 Maccabees. The canonical 66 books in KJVA are the same text as the bundled KJV. Public domain outside the United Kingdom, where the Crown's letters patent apply.
+
+## Brenton's Septuagint (additional books)
+
+- License: Public Domain
+- Source: eBible.org `eng-Brenton` USFM, <https://ebible.org/Scriptures/eng-Brenton_usfm.zip>
+
+Sir Lancelot C. L. Brenton, *The Septuagint with Apocrypha: Greek and English* (1851). The panel takes 3 and 4 Maccabees, the Letter of Jeremiah and Psalm 151 from it.
+
+## 1 Enoch and Jubilees
+
+- License: Public Domain
+- Translation: R. H. Charles, *The Apocrypha and Pseudepigrapha of the Old Testament* (Oxford, 1913)
+- Source: verse-aligned JSON from <https://github.com/jaedenschafer/dead-sea-scrolls-english> (Charles's translation; the repository's formatting is CC BY 4.0)
+
+Both books are canonical in the Ethiopian Orthodox Tewahedo Church. Charles's editorial brackets are kept.
+
 ## Literata
 
 Copyright 2022 The Literata Project Authors (https://github.com/googlefonts/literata).

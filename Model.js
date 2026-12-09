@@ -2,123 +2,431 @@
 // verse HTML, search and snippets. No QML objects here, so the panel can call
 // these without binding loops.
 //
-// Translation JSON (data/<id>.json) is the bible-rs .bbl layout flattened:
+// Translation JSON (data/<id>.json) is a flat list of chapters plus the books
+// the translation actually carries:
+//   books[i] = [id, name, abbr, chapters, firstChapter, source]
 //   chapters[chapterIndex] = [[number, numberEnd, text, marks, spans], ...]
 //   mark = [offset, kind, level, payload]
 //   span = [start, end, style]
-// Offsets are QML string indices (the build script converts .bbl byte offsets).
+// A book id is stable across translations, so a highlight or a bookmark is
+// written as "<id>:<chapter>:<verse>" and survives a translation switch. The
+// chapter list is positional, so a book whose first chapter is not 1 (the
+// KJV's Rest of Esther starts at chapter 10) records that in firstChapter.
+// Offsets are QML string indices (the build scripts convert USFM offsets).
 
-var BOOKS = [
-  { name: "Genesis", abbr: "Gen", chapters: 50, aliases: ["gen", "ge", "gn"] },
-  { name: "Exodus", abbr: "Exod", chapters: 40, aliases: ["ex", "exo", "exod", "exd"] },
-  { name: "Leviticus", abbr: "Lev", chapters: 27, aliases: ["lev", "le", "lv"] },
-  { name: "Numbers", abbr: "Num", chapters: 36, aliases: ["num", "nu", "nm", "nb"] },
-  { name: "Deuteronomy", abbr: "Deut", chapters: 34, aliases: ["deut", "deu", "de", "dt"] },
-  { name: "Joshua", abbr: "Josh", chapters: 24, aliases: ["josh", "jos", "jsh"] },
-  { name: "Judges", abbr: "Judg", chapters: 21, aliases: ["judg", "jdg", "jg", "jdgs"] },
-  { name: "Ruth", abbr: "Ruth", chapters: 4, aliases: ["ruth", "rth", "ru", "rut"] },
-  { name: "1 Samuel", abbr: "1 Sam", chapters: 31, aliases: ["1sam", "1sa", "1sm", "1s", "1kgdms"] },
-  { name: "2 Samuel", abbr: "2 Sam", chapters: 24, aliases: ["2sam", "2sa", "2sm", "2s"] },
-  { name: "1 Kings", abbr: "1 Kgs", chapters: 22, aliases: ["1kgs", "1ki", "1kin", "1k", "1kg"] },
-  { name: "2 Kings", abbr: "2 Kgs", chapters: 25, aliases: ["2kgs", "2ki", "2kin", "2k", "2kg"] },
-  { name: "1 Chronicles", abbr: "1 Chr", chapters: 29, aliases: ["1chr", "1ch", "1chron", "1chro"] },
-  { name: "2 Chronicles", abbr: "2 Chr", chapters: 36, aliases: ["2chr", "2ch", "2chron", "2chro"] },
-  { name: "Ezra", abbr: "Ezra", chapters: 10, aliases: ["ezra", "ezr", "ez"] },
-  { name: "Nehemiah", abbr: "Neh", chapters: 13, aliases: ["neh", "ne"] },
-  { name: "Esther", abbr: "Esth", chapters: 10, aliases: ["esth", "est", "es"] },
-  { name: "Job", abbr: "Job", chapters: 42, aliases: ["job", "jb"] },
-  { name: "Psalms", abbr: "Ps", chapters: 150, aliases: ["ps", "psa", "psalm", "pss", "psm", "pslm"] },
-  { name: "Proverbs", abbr: "Prov", chapters: 31, aliases: ["prov", "pro", "prv", "pr"] },
-  { name: "Ecclesiastes", abbr: "Eccl", chapters: 12, aliases: ["eccl", "ecc", "ec", "eccles", "qoh", "qoheleth"] },
-  { name: "Song of Solomon", abbr: "Song", chapters: 8, aliases: ["song", "sng", "sos", "so", "songofsongs", "canticles", "cant"] },
-  { name: "Isaiah", abbr: "Isa", chapters: 66, aliases: ["isa", "is"] },
-  { name: "Jeremiah", abbr: "Jer", chapters: 52, aliases: ["jer", "je", "jr"] },
-  { name: "Lamentations", abbr: "Lam", chapters: 5, aliases: ["lam", "la"] },
-  { name: "Ezekiel", abbr: "Ezek", chapters: 48, aliases: ["ezek", "eze", "ezk"] },
-  { name: "Daniel", abbr: "Dan", chapters: 12, aliases: ["dan", "da", "dn"] },
-  { name: "Hosea", abbr: "Hos", chapters: 14, aliases: ["hos", "ho"] },
-  { name: "Joel", abbr: "Joel", chapters: 3, aliases: ["joel", "jl", "jol"] },
-  { name: "Amos", abbr: "Amos", chapters: 9, aliases: ["amos", "am", "amo"] },
-  { name: "Obadiah", abbr: "Obad", chapters: 1, aliases: ["obad", "ob", "oba"] },
-  { name: "Jonah", abbr: "Jonah", chapters: 4, aliases: ["jonah", "jnh", "jon"] },
-  { name: "Micah", abbr: "Mic", chapters: 7, aliases: ["mic", "mc"] },
-  { name: "Nahum", abbr: "Nah", chapters: 3, aliases: ["nah", "na", "nam"] },
-  { name: "Habakkuk", abbr: "Hab", chapters: 3, aliases: ["hab", "hb"] },
-  { name: "Zephaniah", abbr: "Zeph", chapters: 3, aliases: ["zeph", "zep", "zp"] },
-  { name: "Haggai", abbr: "Hag", chapters: 2, aliases: ["hag", "hg"] },
-  { name: "Zechariah", abbr: "Zech", chapters: 14, aliases: ["zech", "zec", "zc"] },
-  { name: "Malachi", abbr: "Mal", chapters: 4, aliases: ["mal", "ml"] },
-  { name: "Matthew", abbr: "Matt", chapters: 28, aliases: ["matt", "mat", "mt"] },
-  { name: "Mark", abbr: "Mark", chapters: 16, aliases: ["mark", "mrk", "mk", "mr", "mar"] },
-  { name: "Luke", abbr: "Luke", chapters: 24, aliases: ["luke", "luk", "lk", "lu"] },
-  { name: "John", abbr: "John", chapters: 21, aliases: ["john", "jhn", "jn", "joh", "jo"] },
-  { name: "Acts", abbr: "Acts", chapters: 28, aliases: ["acts", "act", "ac"] },
-  { name: "Romans", abbr: "Rom", chapters: 16, aliases: ["rom", "ro", "rm"] },
-  { name: "1 Corinthians", abbr: "1 Cor", chapters: 16, aliases: ["1cor", "1co", "1corinthians"] },
-  { name: "2 Corinthians", abbr: "2 Cor", chapters: 13, aliases: ["2cor", "2co", "2corinthians"] },
-  { name: "Galatians", abbr: "Gal", chapters: 6, aliases: ["gal", "ga"] },
-  { name: "Ephesians", abbr: "Eph", chapters: 6, aliases: ["eph", "ephes"] },
-  { name: "Philippians", abbr: "Phil", chapters: 4, aliases: ["phil", "php", "pp", "philip"] },
-  { name: "Colossians", abbr: "Col", chapters: 4, aliases: ["col", "co"] },
-  { name: "1 Thessalonians", abbr: "1 Thess", chapters: 5, aliases: ["1thess", "1th", "1thes", "1ts"] },
-  { name: "2 Thessalonians", abbr: "2 Thess", chapters: 3, aliases: ["2thess", "2th", "2thes", "2ts"] },
-  { name: "1 Timothy", abbr: "1 Tim", chapters: 6, aliases: ["1tim", "1ti", "1tm"] },
-  { name: "2 Timothy", abbr: "2 Tim", chapters: 4, aliases: ["2tim", "2ti", "2tm"] },
-  { name: "Titus", abbr: "Titus", chapters: 3, aliases: ["titus", "tit", "ti"] },
-  { name: "Philemon", abbr: "Phlm", chapters: 1, aliases: ["phlm", "phm", "philem", "pm"] },
-  { name: "Hebrews", abbr: "Heb", chapters: 13, aliases: ["heb", "he"] },
-  { name: "James", abbr: "Jas", chapters: 5, aliases: ["jas", "jm", "jam", "james"] },
-  { name: "1 Peter", abbr: "1 Pet", chapters: 5, aliases: ["1pet", "1pe", "1pt", "1p"] },
-  { name: "2 Peter", abbr: "2 Pet", chapters: 3, aliases: ["2pet", "2pe", "2pt", "2p"] },
-  { name: "1 John", abbr: "1 John", chapters: 5, aliases: ["1john", "1jn", "1jhn", "1j", "1jo"] },
-  { name: "2 John", abbr: "2 John", chapters: 1, aliases: ["2john", "2jn", "2jhn", "2j", "2jo"] },
-  { name: "3 John", abbr: "3 John", chapters: 1, aliases: ["3john", "3jn", "3jhn", "3j", "3jo"] },
-  { name: "Jude", abbr: "Jude", chapters: 1, aliases: ["jude", "jud", "jd"] },
-  { name: "Revelation", abbr: "Rev", chapters: 22, aliases: ["rev", "re", "rv", "revelations", "apocalypse", "apoc"] }
+// ---- Canon -------------------------------------------------------------
+// Every book any bundled tradition reads, in the order a full Bible prints
+// them: the Protestant Old Testament, the deuterocanon, the New Testament,
+// then the pseudepigrapha. `group` drives the library's sections.
+var CANON = [
+  { id: "gen", name: "Genesis", abbr: "Gen", chapters: 50, group: "Law", aliases: ["gen", "ge", "gn"] },
+  { id: "exo", name: "Exodus", abbr: "Exod", chapters: 40, group: "Law", aliases: ["ex", "exo", "exod", "exd"] },
+  { id: "lev", name: "Leviticus", abbr: "Lev", chapters: 27, group: "Law", aliases: ["lev", "le", "lv"] },
+  { id: "num", name: "Numbers", abbr: "Num", chapters: 36, group: "Law", aliases: ["num", "nu", "nm", "nb"] },
+  { id: "deu", name: "Deuteronomy", abbr: "Deut", chapters: 34, group: "Law", aliases: ["deut", "deu", "de", "dt"] },
+  { id: "jos", name: "Joshua", abbr: "Josh", chapters: 24, group: "History", aliases: ["josh", "jos", "jsh"] },
+  { id: "jdg", name: "Judges", abbr: "Judg", chapters: 21, group: "History", aliases: ["judg", "jdg", "jg", "jdgs"] },
+  { id: "rut", name: "Ruth", abbr: "Ruth", chapters: 4, group: "History", aliases: ["ruth", "rth", "ru", "rut"] },
+  { id: "1sa", name: "1 Samuel", abbr: "1 Sam", chapters: 31, group: "History", aliases: ["1sam", "1sa", "1sm", "1s", "1kgdms"] },
+  { id: "2sa", name: "2 Samuel", abbr: "2 Sam", chapters: 24, group: "History", aliases: ["2sam", "2sa", "2sm", "2s"] },
+  { id: "1ki", name: "1 Kings", abbr: "1 Kgs", chapters: 22, group: "History", aliases: ["1kgs", "1ki", "1kin", "1k", "1kg"] },
+  { id: "2ki", name: "2 Kings", abbr: "2 Kgs", chapters: 25, group: "History", aliases: ["2kgs", "2ki", "2kin", "2k", "2kg"] },
+  { id: "1ch", name: "1 Chronicles", abbr: "1 Chr", chapters: 29, group: "History", aliases: ["1chr", "1ch", "1chron", "1chro"] },
+  { id: "2ch", name: "2 Chronicles", abbr: "2 Chr", chapters: 36, group: "History", aliases: ["2chr", "2ch", "2chron", "2chro"] },
+  { id: "ezr", name: "Ezra", abbr: "Ezra", chapters: 10, group: "History", aliases: ["ezra", "ezr", "ez"] },
+  { id: "neh", name: "Nehemiah", abbr: "Neh", chapters: 13, group: "History", aliases: ["neh", "ne"] },
+  { id: "est", name: "Esther", abbr: "Esth", chapters: 10, group: "History", aliases: ["esth", "est", "es"] },
+  { id: "job", name: "Job", abbr: "Job", chapters: 42, group: "Wisdom", aliases: ["job", "jb"] },
+  { id: "psa", name: "Psalms", abbr: "Ps", chapters: 150, group: "Wisdom", aliases: ["ps", "psa", "psalm", "pss", "psm", "pslm"] },
+  { id: "pro", name: "Proverbs", abbr: "Prov", chapters: 31, group: "Wisdom", aliases: ["prov", "pro", "prv", "pr"] },
+  { id: "ecc", name: "Ecclesiastes", abbr: "Eccl", chapters: 12, group: "Wisdom", aliases: ["eccl", "ecc", "ec", "eccles", "qoh", "qoheleth"] },
+  { id: "sng", name: "Song of Solomon", abbr: "Song", chapters: 8, group: "Wisdom", aliases: ["song", "sng", "sos", "so", "songofsongs", "canticles", "cant"] },
+  { id: "isa", name: "Isaiah", abbr: "Isa", chapters: 66, group: "Major prophets", aliases: ["isa", "is"] },
+  { id: "jer", name: "Jeremiah", abbr: "Jer", chapters: 52, group: "Major prophets", aliases: ["jer", "je", "jr"] },
+  { id: "lam", name: "Lamentations", abbr: "Lam", chapters: 5, group: "Major prophets", aliases: ["lam", "la"] },
+  { id: "ezk", name: "Ezekiel", abbr: "Ezek", chapters: 48, group: "Major prophets", aliases: ["ezek", "eze", "ezk"] },
+  { id: "dan", name: "Daniel", abbr: "Dan", chapters: 12, group: "Major prophets", aliases: ["dan", "da", "dn"] },
+  { id: "hos", name: "Hosea", abbr: "Hos", chapters: 14, group: "Minor prophets", aliases: ["hos", "ho"] },
+  { id: "jol", name: "Joel", abbr: "Joel", chapters: 3, group: "Minor prophets", aliases: ["joel", "jl", "jol"] },
+  { id: "amo", name: "Amos", abbr: "Amos", chapters: 9, group: "Minor prophets", aliases: ["amos", "am", "amo"] },
+  { id: "oba", name: "Obadiah", abbr: "Obad", chapters: 1, group: "Minor prophets", aliases: ["obad", "ob", "oba"] },
+  { id: "jon", name: "Jonah", abbr: "Jonah", chapters: 4, group: "Minor prophets", aliases: ["jonah", "jnh", "jon"] },
+  { id: "mic", name: "Micah", abbr: "Mic", chapters: 7, group: "Minor prophets", aliases: ["mic", "mc"] },
+  { id: "nam", name: "Nahum", abbr: "Nah", chapters: 3, group: "Minor prophets", aliases: ["nah", "na", "nam"] },
+  { id: "hab", name: "Habakkuk", abbr: "Hab", chapters: 3, group: "Minor prophets", aliases: ["hab", "hb"] },
+  { id: "zep", name: "Zephaniah", abbr: "Zeph", chapters: 3, group: "Minor prophets", aliases: ["zeph", "zep", "zp"] },
+  { id: "hag", name: "Haggai", abbr: "Hag", chapters: 2, group: "Minor prophets", aliases: ["hag", "hg"] },
+  { id: "zec", name: "Zechariah", abbr: "Zech", chapters: 14, group: "Minor prophets", aliases: ["zech", "zec", "zc"] },
+  { id: "mal", name: "Malachi", abbr: "Mal", chapters: 4, group: "Minor prophets", aliases: ["mal", "ml"] },
+
+  { id: "1es", name: "1 Esdras", abbr: "1 Es", chapters: 9, group: "Deuterocanon", aliases: ["1esdras", "1es", "esdras1", "thirdesdras", "3ezra"] },
+  { id: "2es", name: "2 Esdras", abbr: "2 Es", chapters: 16, group: "Deuterocanon", aliases: ["2esdras", "2es", "esdras2", "fourthezra", "4ezra"] },
+  { id: "tob", name: "Tobit", abbr: "Tob", chapters: 14, group: "Deuterocanon", aliases: ["tobit", "tob", "tobias"] },
+  { id: "jdt", name: "Judith", abbr: "Jdt", chapters: 16, group: "Deuterocanon", aliases: ["judith", "jdt"] },
+  { id: "estg", name: "The Rest of Esther", abbr: "Rest Esth", chapters: 7, group: "Deuterocanon", aliases: ["restofesther", "greekesther", "additionstoesther", "esthergreek", "estg"] },
+  { id: "wis", name: "Wisdom of Solomon", abbr: "Wis", chapters: 19, group: "Deuterocanon", aliases: ["wisdom", "wisdomofsolomon", "wis"] },
+  { id: "sir", name: "Sirach", abbr: "Sir", chapters: 51, group: "Deuterocanon", aliases: ["sirach", "ecclesiasticus", "ecclus", "ben-sira", "ben-sirach"] },
+  { id: "bar", name: "Baruch", abbr: "Bar", chapters: 6, group: "Deuterocanon", aliases: ["baruch", "bar"] },
+  { id: "lje", name: "Letter of Jeremiah", abbr: "Lje", chapters: 1, group: "Deuterocanon", aliases: ["letterofjeremiah", "epistleofjeremiah", "jeremiahsletter", "lje"] },
+  { id: "s3y", name: "Song of the Three", abbr: "S3Y", chapters: 1, group: "Deuterocanon", aliases: ["songofthree", "songofthethree", "songofthreechildren", "prayerofazariah", "azariah", "s3y"] },
+  { id: "sus", name: "Susanna", abbr: "Sus", chapters: 1, group: "Deuterocanon", aliases: ["susanna", "sus"] },
+  { id: "bel", name: "Bel and the Dragon", abbr: "Bel", chapters: 1, group: "Deuterocanon", aliases: ["belandthedragon", "bel", "dragon"] },
+  { id: "man", name: "Prayer of Manasseh", abbr: "Man", chapters: 1, group: "Deuterocanon", aliases: ["prayerofmanasseh", "manasseh", "man"] },
+  { id: "1ma", name: "1 Maccabees", abbr: "1 Ma", chapters: 16, group: "Deuterocanon", aliases: ["1maccabees", "1ma", "1macc", "maccabees1"] },
+  { id: "2ma", name: "2 Maccabees", abbr: "2 Ma", chapters: 15, group: "Deuterocanon", aliases: ["2maccabees", "2ma", "2macc", "maccabees2"] },
+  { id: "3ma", name: "3 Maccabees", abbr: "3 Ma", chapters: 7, group: "Deuterocanon", aliases: ["3maccabees", "3ma", "3macc", "maccabees3"] },
+  { id: "4ma", name: "4 Maccabees", abbr: "4 Ma", chapters: 18, group: "Deuterocanon", aliases: ["4maccabees", "4ma", "4macc", "maccabees4"] },
+  { id: "ps151", name: "Psalm 151", abbr: "Ps 151", chapters: 1, group: "Deuterocanon", aliases: ["psalm151", "ps151", "psa151"] },
+
+  { id: "mat", name: "Matthew", abbr: "Matt", chapters: 28, group: "Gospels", aliases: ["matt", "mat", "mt"] },
+  { id: "mrk", name: "Mark", abbr: "Mark", chapters: 16, group: "Gospels", aliases: ["mark", "mrk", "mk", "mr", "mar"] },
+  { id: "luk", name: "Luke", abbr: "Luke", chapters: 24, group: "Gospels", aliases: ["luke", "luk", "lk", "lu"] },
+  { id: "jhn", name: "John", abbr: "John", chapters: 21, group: "Gospels", aliases: ["john", "jhn", "jn", "joh", "jo"] },
+  { id: "act", name: "Acts", abbr: "Acts", chapters: 28, group: "Gospels", aliases: ["acts", "act", "ac"] },
+  { id: "rom", name: "Romans", abbr: "Rom", chapters: 16, group: "Letters", aliases: ["rom", "ro", "rm"] },
+  { id: "1co", name: "1 Corinthians", abbr: "1 Cor", chapters: 16, group: "Letters", aliases: ["1cor", "1co", "1corinthians"] },
+  { id: "2co", name: "2 Corinthians", abbr: "2 Cor", chapters: 13, group: "Letters", aliases: ["2cor", "2co", "2corinthians"] },
+  { id: "gal", name: "Galatians", abbr: "Gal", chapters: 6, group: "Letters", aliases: ["gal", "ga"] },
+  { id: "eph", name: "Ephesians", abbr: "Eph", chapters: 6, group: "Letters", aliases: ["eph", "ephes"] },
+  { id: "php", name: "Philippians", abbr: "Phil", chapters: 4, group: "Letters", aliases: ["phil", "php", "pp", "philip"] },
+  { id: "col", name: "Colossians", abbr: "Col", chapters: 4, group: "Letters", aliases: ["col", "co"] },
+  { id: "1th", name: "1 Thessalonians", abbr: "1 Thess", chapters: 5, group: "Letters", aliases: ["1thess", "1th", "1thes", "1ts"] },
+  { id: "2th", name: "2 Thessalonians", abbr: "2 Thess", chapters: 3, group: "Letters", aliases: ["2thess", "2th", "2thes", "2ts"] },
+  { id: "1ti", name: "1 Timothy", abbr: "1 Tim", chapters: 6, group: "Letters", aliases: ["1tim", "1ti", "1tm"] },
+  { id: "2ti", name: "2 Timothy", abbr: "2 Tim", chapters: 4, group: "Letters", aliases: ["2tim", "2ti", "2tm"] },
+  { id: "tit", name: "Titus", abbr: "Titus", chapters: 3, group: "Letters", aliases: ["titus", "tit", "ti"] },
+  { id: "phm", name: "Philemon", abbr: "Phlm", chapters: 1, group: "Letters", aliases: ["phlm", "phm", "philem", "pm"] },
+  { id: "heb", name: "Hebrews", abbr: "Heb", chapters: 13, group: "Letters", aliases: ["heb", "he"] },
+  { id: "jas", name: "James", abbr: "Jas", chapters: 5, group: "Letters", aliases: ["jas", "jm", "jam", "james"] },
+  { id: "1pe", name: "1 Peter", abbr: "1 Pet", chapters: 5, group: "Letters", aliases: ["1pet", "1pe", "1pt", "1p"] },
+  { id: "2pe", name: "2 Peter", abbr: "2 Pet", chapters: 3, group: "Letters", aliases: ["2pet", "2pe", "2pt", "2p"] },
+  { id: "1jn", name: "1 John", abbr: "1 John", chapters: 5, group: "Letters", aliases: ["1john", "1jn", "1jhn", "1j", "1jo"] },
+  { id: "2jn", name: "2 John", abbr: "2 John", chapters: 1, group: "Letters", aliases: ["2john", "2jn", "2jhn", "2j", "2jo"] },
+  { id: "3jn", name: "3 John", abbr: "3 John", chapters: 1, group: "Letters", aliases: ["3john", "3jn", "3jhn", "3j", "3jo"] },
+  { id: "jud", name: "Jude", abbr: "Jude", chapters: 1, group: "Letters", aliases: ["jude", "jud", "jd"] },
+  { id: "rev", name: "Revelation", abbr: "Rev", chapters: 22, group: "Apocalypse", aliases: ["rev", "re", "rv", "revelations", "apocalypse", "apoc"] },
+
+  { id: "1en", name: "1 Enoch", abbr: "1 En", chapters: 108, group: "Pseudepigrapha", aliases: ["1enoch", "1en", "enoch", "ethiopicenoch"] },
+  { id: "jub", name: "Jubilees", abbr: "Jub", chapters: 50, group: "Pseudepigrapha", aliases: ["jubilees", "jub", "littlegenesis", "leptogenesis"] }
 ];
 
+// Group order for a library. A translation only shows the groups it carries.
+var GROUPS = [
+  { id: "ot", title: "Old Testament", match: ["Law", "History", "Wisdom", "Major prophets", "Minor prophets"] },
+  { id: "deutero", title: "Deuterocanon", match: ["Deuterocanon"] },
+  { id: "nt", title: "New Testament", match: ["Gospels", "Letters", "Apocalypse"] },
+  { id: "pseudo", title: "Pseudepigrapha", match: ["Pseudepigrapha"] }
+];
+
+// The first 66 ids, in the order schema-1 state files numbered books. Saved
+// highlights and reading history are rewritten from this order.
+var LEGACY_IDS = [];
+(function() {
+  for (var i = 0; i < CANON.length; i++) {
+    if (CANON[i].group !== "Deuterocanon" && CANON[i].group !== "Pseudepigrapha")
+      LEGACY_IDS.push(CANON[i].id);
+  }
+})();
+
 var TRANSLATIONS = [
-  { id: "kjv", abbrev: "KJV", name: "King James Version" },
+  { id: "kjv", abbrev: "KJV", name: "King James Version", short: "seven public-domain translations" },
   { id: "web", abbrev: "WEB", name: "World English Bible" },
   { id: "bsb", abbrev: "BSB", name: "Berean Standard Bible" },
   { id: "asv", abbrev: "ASV", name: "American Standard Version" },
   { id: "ylt", abbrev: "YLT", name: "Young's Literal Translation" },
   { id: "dby", abbrev: "DBY", name: "Darby Translation" },
-  { id: "wbs", abbrev: "WBS", name: "Webster Bible" }
+  { id: "wbs", abbrev: "WBS", name: "Webster Bible" },
+  { id: "kjva", abbrev: "KJVA", name: "King James Version + Apocrypha", extended: true },
+  { id: "apocrypha", abbrev: "APOC", name: "Apocrypha & Pseudepigrapha", extended: true }
 ];
 
-var OFFSETS = (function() {
-  var out = [], sum = 0;
-  for (var i = 0; i < BOOKS.length; i++) { out.push(sum); sum += BOOKS[i].chapters; }
-  out.push(sum);
-  return out;
+// ---- Canon lookup ------------------------------------------------------
+var CANON_BY_ID = {};
+var CANON_INDEX = {};
+(function() {
+  for (var i = 0; i < CANON.length; i++) {
+    CANON_BY_ID[CANON[i].id] = CANON[i];
+    CANON_INDEX[CANON[i].id] = i;
+  }
 })();
 
-function bookName(book) { return BOOKS[book] ? BOOKS[book].name : ""; }
-function bookAbbr(book) { return BOOKS[book] ? BOOKS[book].abbr : ""; }
-function chapterLabel(book, chapter) {
-  var name = bookName(book);
-  if (book === 18) name = "Psalm";
+function canonBook(id) { return CANON_BY_ID[id] || null; }
+function canonIndex(id) { return CANON_INDEX[id] === undefined ? -1 : CANON_INDEX[id]; }
+function bookIds() { return CANON.map(function(book) { return book.id; }); }
+function isLegacyNumber(value) { return typeof value === "number" && value >= 0 && value < 66; }
+
+// "jn 3:16", "1co13", "Rom 8", "tobit 6", "revalation 21" and "3:16" (current
+// book) all land on the same shape. Returns null when there is no book.
+function normalizeQueryBook(token) {
+  return String(token).toLowerCase().replace(/[.\s]/g, "").replace(/-/g, "");
+}
+
+function editDistance(a, b) {
+  if (a === b) return 0;
+  var prev = [], cur = [], i, j;
+  for (j = 0; j <= b.length; j++) prev[j] = j;
+  for (i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+    }
+    for (j = 0; j <= b.length; j++) prev[j] = cur[j];
+  }
+  return prev[b.length];
+}
+
+// Returns the canonical book id, or "" when the token names nothing.
+function findBook(token, translation) {
+  var normalized = normalizeQueryBook(token);
+  if (!normalized) return "";
+  var best = "", bestDistance = 99;
+  for (var i = 0; i < CANON.length; i++) {
+    var book = CANON[i];
+    // A book the current translation cannot open should not win a near tie
+    // against one that it can when both names are almost as close.
+    var penalty = translation && !hasBook(translation, book.id) ? 0.6 : 0;
+    var names = [book.name, book.abbr].concat(book.aliases || []);
+    for (var n = 0; n < names.length; n++) {
+      var candidate = normalizeQueryBook(names[n]);
+      if (candidate === normalized) return book.id;
+      var distance = editDistance(normalized, candidate) + penalty;
+      if (distance < bestDistance) { bestDistance = distance; best = book.id; }
+    }
+  }
+  return bestDistance <= 2 ? best : "";
+}
+
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+// ---- Per-translation book table ---------------------------------------
+// A translation's JSON carries books it actually has, in its own order, with
+// its own chapter counts. Everything else is derived once and cached.
+var PREPARED = {};
+
+function prepare(translation) {
+  if (!translation) return null;
+  if (PREPARED[translation.id] && PREPARED[translation.id].books === translation.books) return PREPARED[translation.id];
+  var books = [], byId = {}, start = 0;
+  var raw = translation.books || [];
+  for (var i = 0; i < raw.length; i++) {
+    var entry = raw[i];
+    var id = entry[0];
+    var meta = CANON_BY_ID[id] || { id: id, name: entry[1], abbr: entry[2], group: "Deuterocanon" };
+    var book = {
+      id: id,
+      index: i,
+      name: entry[1] || meta.name,
+      abbr: entry[2] || meta.abbr,
+      chapters: entry[3],
+      first: entry[4] || 1,
+      source: entry[5] || "",
+      group: meta.group,
+      start: start
+    };
+    books.push(book);
+    byId[id] = book;
+    start += book.chapters;
+  }
+  var prepared = { id: translation.id, books: translation.books, list: books, byId: byId, total: start };
+  PREPARED[translation.id] = prepared;
+  return prepared;
+}
+
+function bookEntry(translation, id) {
+  var prepared = prepare(translation);
+  return prepared ? prepared.byId[id] || null : null;
+}
+
+function hasBook(translation, id) { return bookEntry(translation, id) !== null; }
+
+function bookList(translation) {
+  var prepared = prepare(translation);
+  return prepared ? prepared.list : [];
+}
+
+function chapterCount(translation, id) {
+  var book = bookEntry(translation, id);
+  if (book) return book.chapters;
+  var meta = CANON_BY_ID[id];
+  return meta ? meta.chapters : 0;
+}
+
+function firstChapter(translation, id) {
+  var book = bookEntry(translation, id);
+  return book ? book.first : 1;
+}
+
+// Translation whose book list contains `id`, preferring the current one, then
+// a full Bible, then any translation that has it.
+function translationFor(translationId, id) {
+  if (hasBookLoaded(translationId, id)) return translationId;
+  for (var i = 0; i < TRANSLATIONS.length; i++) {
+    var candidate = TRANSLATIONS[i];
+    if (hasBookLoaded(candidate.id, id)) return candidate.id;
+  }
+  return translationId;
+}
+
+// A translation file is only in memory once it has been read. This answers
+// from the small static table below, so navigation can say "open this in KJVA"
+// before KJVA has been loaded.
+var BOOKS_IN = {
+  kjva: ["1es", "2es", "tob", "jdt", "estg", "wis", "sir", "bar", "s3y", "sus", "bel", "man", "1ma", "2ma"],
+  apocrypha: ["3ma", "4ma", "lje", "ps151", "1en", "jub"]
+};
+function hasBookLoaded(translationId, id) {
+  var meta = CANON_BY_ID[id];
+  if (!meta) return false;
+  var core = meta.group !== "Deuterocanon" && meta.group !== "Pseudepigrapha";
+  if (translationId === "apocrypha") return (BOOKS_IN.apocrypha || []).indexOf(id) >= 0;
+  if (translationId === "kjva") return core || (BOOKS_IN.kjva || []).indexOf(id) >= 0;
+  return core;
+}
+
+function translationMeta(id) {
+  for (var i = 0; i < TRANSLATIONS.length; i++) if (TRANSLATIONS[i].id === id) return TRANSLATIONS[i];
+  return null;
+}
+
+function translationAbbrev(id) {
+  var meta = translationMeta(id);
+  return meta ? meta.abbrev : String(id || "").toUpperCase();
+}
+
+function translationName(id) {
+  var meta = translationMeta(id);
+  return meta ? meta.name : id;
+}
+
+// The library a picker draws: only groups the translation carries, and only
+// its own titles for the books, with a section heading per group.
+function libraryGroups(translation) {
+  var books = bookList(translation);
+  var out = [];
+  for (var g = 0; g < GROUPS.length; g++) {
+    var group = GROUPS[g];
+    var rows = [];
+    for (var i = 0; i < books.length; i++) {
+      if (group.match.indexOf(books[i].group) < 0) continue;
+      rows.push({ book: books[i], section: books[i].group });
+    }
+    if (rows.length) out.push({ id: group.id, title: group.title, books: rows });
+  }
+  return out;
+}
+
+// Books the current translation lacks, grouped the same way, for the "open in
+// another tradition" affordance in the library.
+function missingGroups(translation) {
+  var out = [];
+  for (var g = 0; g < GROUPS.length; g++) {
+    var group = GROUPS[g];
+    var rows = [];
+    for (var i = 0; i < CANON.length; i++) {
+      var book = CANON[i];
+      if (group.match.indexOf(book.group) < 0) continue;
+      if (hasBook(translation, book.id)) continue;
+      rows.push({ id: book.id, name: book.name, abbr: book.abbr, chapters: book.chapters, group: book.group });
+    }
+    if (rows.length) out.push({ id: group.id, title: group.title, books: rows });
+  }
+  return out;
+}
+
+// ---- Labels and references --------------------------------------------
+function bookName(translation, id) {
+  var book = bookEntry(translation, id);
+  if (book) return book.name;
+  var meta = CANON_BY_ID[id];
+  return meta ? meta.name : "";
+}
+
+function bookAbbr(translation, id) {
+  var book = bookEntry(translation, id);
+  if (book) return book.abbr;
+  var meta = CANON_BY_ID[id];
+  return meta ? meta.abbr : "";
+}
+
+function chapterLabel(translation, id, chapter) {
+  var name = bookName(translation, id);
+  if (id === "psa") name = "Psalm";
+  if (id === "ps151") return "Psalm 151";
   return name + " " + chapter;
 }
-function referenceLabel(book, chapter, verse, end) {
-  var label = chapterLabel(book, chapter);
+
+function referenceLabel(translation, id, chapter, verse, end) {
+  var label = chapterLabel(translation, id, chapter);
   if (verse !== undefined && verse !== null && verse > 0)
     label += ":" + verse + (end && end !== verse ? "-" + end : "");
   return label;
 }
-function verseKey(book, chapter, verse) { return book + ":" + chapter + ":" + verse; }
-function chapterIndex(book, chapter) { return OFFSETS[book] + chapter - 1; }
-function chapterVerses(translation, book, chapter) {
-  if (!translation) return [];
-  var idx = chapterIndex(book, chapter);
-  return translation.chapters[idx] || [];
-}
-function translationAbbrev(id) {
-  for (var i = 0; i < TRANSLATIONS.length; i++) if (TRANSLATIONS[i].id === id) return TRANSLATIONS[i].abbrev;
-  return id.toUpperCase();
+
+function verseKey(id, chapter, verse) { return id + ":" + chapter + ":" + verse; }
+
+function chapterPosition(translation, id, chapter) {
+  var book = bookEntry(translation, id);
+  if (!book) return -1;
+  var position = chapter - book.first;
+  if (position < 0 || position >= book.chapters) return -1;
+  return book.start + position;
 }
 
+function chapterVerses(translation, id, chapter) {
+  if (!translation) return [];
+  var position = chapterPosition(translation, id, chapter);
+  if (position < 0) return [];
+  return translation.chapters[position] || [];
+}
+
+function verseData(translation, id, chapter, number) {
+  var verses = chapterVerses(translation, id, chapter);
+  for (var i = 0; i < verses.length; i++) if (verses[i][0] === number) return verses[i];
+  return null;
+}
+
+// Flat chapter position, used for sequential navigation across books.
+function flatChapters(translation) {
+  var prepared = prepare(translation);
+  return prepared ? prepared.total : 0;
+}
+
+function flatPosition(translation, id, chapter) { return chapterPosition(translation, id, chapter); }
+
+function bookAtFlat(translation, flat) {
+  var books = bookList(translation);
+  for (var i = 0; i < books.length; i++) {
+    if (flat < books[i].start + books[i].chapters) return books[i];
+  }
+  return books.length ? books[books.length - 1] : null;
+}
+
+function chapterAtFlat(translation, flat) {
+  var book = bookAtFlat(translation, flat);
+  if (!book) return null;
+  return { book: book.id, chapter: book.first + (flat - book.start) };
+}
+
+function nextChapter(translation, id, chapter, delta) {
+  var flat = chapterPosition(translation, id, chapter) + delta;
+  if (flat < 0) return null;
+  if (flat >= flatChapters(translation)) return null;
+  return chapterAtFlat(translation, flat);
+}
+
+// The next book in the same library, for "read on" at the end of a book.
+function nextBook(translation, id, delta) {
+  var books = bookList(translation);
+  for (var i = 0; i < books.length; i++) {
+    if (books[i].id !== id) continue;
+    var target = i + delta;
+    if (target < 0 || target >= books.length) return null;
+    return books[target].id;
+  }
+  return "";
+}
+
+// ---- Typesetting ------------------------------------------------------
 function esc(text) {
   return String(text)
     .replace(/&/g, "&amp;")
@@ -237,8 +545,11 @@ function plainText(verse) {
   return out.replace(/\s+/g, " ").trim();
 }
 
-function chapterItems(translation, book, chapter, opts) {
-  var verses = chapterVerses(translation, book, chapter);
+// Chapter rows for the reader. Headings and psalm titles become their own
+// items so the renderer can set them apart; a verse keeps its own paragraph
+// or poetry marks for line-by-line typesetting.
+function chapterItems(translation, id, chapter, opts) {
+  var verses = chapterVerses(translation, id, chapter);
   var items = [];
   var seen = {};
   for (var i = 0; i < verses.length; i++) {
@@ -254,18 +565,25 @@ function chapterItems(translation, book, chapter, opts) {
       seen[key] = true;
       items.push({ type: "heading", text: payload, level: mark[1] === 7 ? (mark[2] || 1) : (mark[1] === 8 ? 3 : 2) });
     }
+    var poetry = 0;
+    for (var p = 0; p < marks.length; p++) {
+      if (marks[p][0] === 0 && marks[p][1] === 2 && marks[p][2] > poetry) poetry = marks[p][2];
+    }
     items.push({
       type: "verse",
       index: i,
       number: verse[0],
       end: verse[1],
-      html: verseHtml(verse, opts)
+      html: verseHtml(verse, opts),
+      text: plainText(verse),
+      poetry: poetry
     });
   }
   return items;
 }
 
-function normalizeQuery(text) {
+// ---- Search -----------------------------------------------------------
+function normalizeSearch(text) {
   var tokens = [], exclude = [];
   var re = /"([^"]+)"|(\S+)/g, match;
   while ((match = re.exec(text)) !== null) {
@@ -279,21 +597,26 @@ function normalizeQuery(text) {
 
 function buildSearchIndex(translation) {
   var index = [];
-  var offset = 0;
-  for (var b = 0; b < BOOKS.length; b++) {
-    for (var c = 1; c <= BOOKS[b].chapters; c++) {
-      var verses = translation.chapters[offset++] || [];
+  var books = bookList(translation);
+  for (var b = 0; b < books.length; b++) {
+    var book = books[b];
+    for (var c = 0; c < book.chapters; c++) {
+      var verses = translation.chapters[book.start + c] || [];
       for (var i = 0; i < verses.length; i++) {
         var text = plainText(verses[i]);
-        index.push({ book: b, chapter: c, index: i, number: verses[i][0], end: verses[i][1], text: text, low: text.toLowerCase() });
+        index.push({
+          book: book.id, chapter: book.first + c, index: i,
+          number: verses[i][0], end: verses[i][1],
+          text: text, low: text.toLowerCase()
+        });
       }
     }
   }
   return index;
 }
 
-function search(index, query, opts, limit) {
-  var parsed = normalizeQuery(query);
+function search(index, query, opts, limit, translation) {
+  var parsed = normalizeSearch(query);
   var out = [];
   if (!parsed.tokens.length) return out;
   var cap = limit || 80;
@@ -309,7 +632,7 @@ function search(index, query, opts, limit) {
     if (!ok) continue;
     out.push({
       book: row.book, chapter: row.chapter, index: row.index, number: row.number, end: row.end,
-      reference: referenceLabel(row.book, row.chapter, row.number, row.end),
+      reference: referenceLabel(translation, row.book, row.chapter, row.number, row.end),
       snippet: snippet(row.text, parsed.tokens[0], opts),
       text: row.text
     });
@@ -336,65 +659,97 @@ function snippet(text, token, opts) {
     esc(body.slice(hit + token.length) + tail);
 }
 
-function normalizeBook(token) {
-  return String(token).toLowerCase().replace(/[.\s]/g, "");
-}
-
-function editDistance(a, b) {
-  if (a === b) return 0;
-  var prev = [], cur = [], i, j;
-  for (j = 0; j <= b.length; j++) prev[j] = j;
-  for (i = 1; i <= a.length; i++) {
-    cur[0] = i;
-    for (j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
-    }
-    for (j = 0; j <= b.length; j++) prev[j] = cur[j];
-  }
-  return prev[b.length];
-}
-
-function findBook(token) {
-  var normalized = normalizeBook(token);
-  if (!normalized) return -1;
-  var best = -1, bestDistance = 99;
-  for (var i = 0; i < BOOKS.length; i++) {
-    var names = [BOOKS[i].name, BOOKS[i].abbr].concat(BOOKS[i].aliases || []);
-    for (var n = 0; n < names.length; n++) {
-      var candidate = normalizeBook(names[n]);
-      if (candidate === normalized) return i;
-      var distance = editDistance(normalized, candidate);
-      if (distance < bestDistance) { bestDistance = distance; best = i; }
-    }
-  }
-  return bestDistance <= 2 ? best : -1;
-}
-
-// "jn 3:16", "1co13", "Rom 8", "revalation 21" and "3:16" (current book) all
-// land on the same shape. Returns null when there is no book to name.
-function parseReference(input, currentBook) {
+// ---- Reference parsing ------------------------------------------------
+function parseReference(input, currentBook, translation) {
   var text = String(input || "").toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
   if (!text) return null;
 
   var verseOnly = text.match(/^(\d+)(?::(\d+)(?:-(\d+))?)?$/);
-  if (verseOnly && currentBook !== undefined && currentBook >= 0) {
+  if (verseOnly && currentBook) {
     var vc = parseInt(verseOnly[1], 10);
     var vv = verseOnly[2] ? parseInt(verseOnly[2], 10) : 0;
-    return { book: currentBook, chapter: clamp(vc, 1, BOOKS[currentBook].chapters), verse: vv, end: verseOnly[3] ? parseInt(verseOnly[3], 10) : vv };
+    return {
+      book: currentBook,
+      chapter: clamp(vc, firstChapter(translation, currentBook), firstChapter(translation, currentBook) + chapterCount(translation, currentBook) - 1),
+      verse: vv,
+      end: verseOnly[3] ? parseInt(verseOnly[3], 10) : vv
+    };
   }
 
-  var match = text.match(/^((?:[1-3]\s*)?[a-z][a-z ]*?)\s*(\d+)?(?::\s*(\d+)(?:\s*-\s*(\d+))?)?$/);
+  var match = text.match(/^((?:[1-4]\s*)?[a-z][a-z -]*?)\s*(\d+)?(?::\s*(\d+)(?:\s*-\s*(\d+))?)?$/);
   if (!match) return null;
-  var book = findBook(match[1]);
-  if (book < 0) return null;
-  var chapter = match[2] ? parseInt(match[2], 10) : 1;
-  chapter = clamp(chapter, 1, BOOKS[book].chapters);
+  var book = findBook(match[1], translation);
+  if (!book) return null;
+  var first = firstChapter(translation, book);
+  var chapter = match[2] ? parseInt(match[2], 10) : first;
+  chapter = clamp(chapter, first, first + chapterCount(translation, book) - 1);
   var verse = match[3] ? parseInt(match[3], 10) : 0;
   var end = match[4] ? parseInt(match[4], 10) : verse;
   return { book: book, chapter: chapter, verse: verse, end: end };
 }
 
-function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+// ---- State migration ---------------------------------------------------
+// Schema-1 files numbered books 0..65 and keyed highlights as "42:3:16".
+// Rewrite them to ids so they survive the deuterocanon being inserted.
+function legacyId(index) { return LEGACY_IDS[index] || ""; }
+
+function migrateKey(key) {
+  var parts = String(key).split(":");
+  if (parts.length < 2) return key;
+  var id = parts[0];
+  if (isLegacyNumber(parseInt(id, 10)) && String(parseInt(id, 10)) === id) id = legacyId(parseInt(id, 10));
+  return [id].concat(parts.slice(1)).join(":");
+}
+
+function migrateBookField(value) {
+  if (typeof value === "number") return legacyId(value);
+  return String(value);
+}
+
+function migrateState(saved) {
+  if (!saved || typeof saved !== "object") return saved;
+  if (saved.version >= 2) return saved;
+  var next = Object.assign({}, saved);
+  next.version = 2;
+  next.last = Object.assign({ book: "gen", chapter: 1, verse: 0 }, saved.last || {});
+  next.last.book = migrateBookField(next.last.book);
+  var fields = ["highlights", "bookmarks", "notes"];
+  for (var f = 0; f < fields.length; f++) {
+    var source = saved[fields[f]] || {};
+    var out = {};
+    for (var key in source) out[migrateKey(key)] = source[key];
+    next[fields[f]] = out;
+  }
+  return next;
+}
+
+function migrateActivity(saved) {
+  if (!saved || typeof saved !== "object") return saved;
+  if (saved.version >= 2) return saved;
+  var next = Object.assign({}, saved, { version: 2 });
+  var seen = [], books = [], days = {};
+  var list = Array.isArray(saved.seen) ? saved.seen : [];
+  for (var i = 0; i < list.length; i++) {
+    var key = migrateKey(list[i]);
+    if (seen.indexOf(key) < 0) seen.push(key);
+  }
+  var bookListSaved = Array.isArray(saved.books) ? saved.books : [];
+  for (var b = 0; b < bookListSaved.length; b++) {
+    var id = migrateBookField(bookListSaved[b]);
+    if (books.indexOf(id) < 0) books.push(id);
+  }
+  var sourceDays = saved.days || {};
+  for (var day in sourceDays) {
+    var entry = Object.assign({}, sourceDays[day] || {});
+    var keys = Array.isArray(entry.k) ? entry.k : [];
+    entry.k = keys.map(migrateKey);
+    days[day] = entry;
+  }
+  next.seen = seen;
+  next.books = books;
+  next.days = days;
+  return next;
+}
 
 // ---- Private reading activity -------------------------------------------
 // The activity file is local and contains only dates, chapter references
@@ -492,12 +847,12 @@ function activityView(activity, now) {
   };
 }
 
-// ---- Daily passage -------------------------------------------------------
-// One passage a day, drawn from the whole canon and seeded by the local
-// calendar date. The same day always gives the same passage, midnight gives a
-// new one, and nothing has to be fetched or stored beforehand: the pick is a
-// pure function of the date, and the panel only remembers which date it last
-// opened on.
+// ---- Passage of the day -------------------------------------------------
+// One passage a day, drawn from every chapter the current translation carries
+// and seeded by the local calendar date. The same day always gives the same
+// passage, midnight gives a new one, and nothing has to be fetched or stored
+// beforehand: the pick is a pure function of the date, and the panel only
+// remembers which date it last opened on.
 function dailyHash(text, salt) {
   var value = String(text) + (salt === undefined ? "" : "#" + salt);
   var hash = 2166136261;
@@ -505,15 +860,59 @@ function dailyHash(text, salt) {
   return hash >>> 0;
 }
 
+function randomReference(translation, seed) {
+  var total = flatChapters(translation);
+  if (!total) return null;
+  var flat = dailyHash(String(seed), "chapter") % total;
+  var pick = chapterAtFlat(translation, flat);
+  if (!pick) return null;
+  var verses = chapterVerses(translation, pick.book, pick.chapter);
+  if (!verses.length) return null;
+  var verse = verses[dailyHash(String(seed), "verse") % verses.length];
+  return { book: pick.book, chapter: pick.chapter, verse: verse[0], end: verse[1] };
+}
+
 function dailyReference(translation, date) {
-  var key = dateKey(date || new Date());
-  var total = OFFSETS[BOOKS.length];
-  var flat = dailyHash(key, "chapter") % total;
-  var book = 0;
-  while (book + 1 < BOOKS.length && OFFSETS[book + 1] <= flat) book++;
-  var chapter = flat - OFFSETS[book] + 1;
-  var verses = chapterVerses(translation, book, chapter);
-  var verse = 0;
-  if (verses.length) verse = verses[dailyHash(key, "verse") % verses.length][0];
-  return { book: book, chapter: chapter, verse: verse };
+  return randomReference(translation, dateKey(date || new Date()));
+}
+
+// The verse itself, so the reader can show the passage of the day instead of
+// silently jumping to it.
+function dailyPassage(translation, date) {
+  var pick = dailyReference(translation, date);
+  if (!pick) return null;
+  var verse = verseData(translation, pick.book, pick.chapter, pick.verse);
+  return {
+    date: dateKey(date || new Date()),
+    book: pick.book,
+    chapter: pick.chapter,
+    verse: pick.verse,
+    end: pick.end,
+    text: verse ? plainText(verse) : "",
+    reference: referenceLabel(translation, pick.book, pick.chapter, pick.verse, pick.end),
+    translation: translationAbbrev(translation.id)
+  };
+}
+
+// A short reading for the daily card: the verse, plus the two after it when
+// the passage is very short, so the card never shows a fragment.
+function dailyReading(translation, date) {
+  var pick = dailyReference(translation, date);
+  if (!pick) return null;
+  var verses = chapterVerses(translation, pick.book, pick.chapter);
+  var start = 0;
+  for (var i = 0; i < verses.length; i++) if (verses[i][0] === pick.verse) { start = i; break; }
+  var chosen = verses.slice(start, Math.min(verses.length, start + 2));
+  var text = chosen.map(function(verse) { return plainText(verse); }).join(" ");
+  var end = chosen.length ? chosen[chosen.length - 1][1] : pick.verse;
+  return {
+    date: dateKey(date || new Date()),
+    book: pick.book,
+    chapter: pick.chapter,
+    verse: pick.verse,
+    end: end,
+    text: text,
+    reference: referenceLabel(translation, pick.book, pick.chapter, pick.verse, end),
+    translation: translationAbbrev(translation.id)
+  };
 }

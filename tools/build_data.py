@@ -21,6 +21,9 @@ from pathlib import Path
 
 import zstandard
 
+from usfm import parse_book  # noqa: F401  (keeps the tools package importable)
+from build_extras import CANON
+
 BOOKS = [
     ("Genesis", "Gen", 50), ("Exodus", "Exod", 40), ("Leviticus", "Lev", 27),
     ("Numbers", "Num", 36), ("Deuteronomy", "Deut", 34), ("Joshua", "Josh", 24),
@@ -192,12 +195,12 @@ def decode(path: Path) -> dict:
 
     meta_books = meta.get("books") or []
     books = []
-    for i, (name, short, ch) in enumerate(BOOKS):
+    for i, (book_id, name, short, ch) in enumerate(CANON):
         meta_short = meta_books[i].get("short") if i < len(meta_books) else ""
-        books.append([name, meta_short or short, ch])
+        books.append([book_id, name, meta_short or short, ch, 1, ""])
 
     return {
-        "schema": 1,
+        "schema": 2,
         "id": meta["id"],
         "abbrev": meta["abbrev"],
         "name": meta["name"],
@@ -208,7 +211,6 @@ def decode(path: Path) -> dict:
         "chapters": chapters,
     }
 
-
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
@@ -217,16 +219,34 @@ def main() -> int:
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    written = []
     for path in sorted(src.glob("*.bbl")):
         data = decode(path)
         out = out_dir / f"{data['id']}.json"
         out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        written.append(data)
         verses = sum(len(ch) for ch in data["chapters"])
         print(f"{out.name:12} {out.stat().st_size / 1_000_000:5.2f} MB  {verses:>6} verses  {data['name']}")
 
-    ids = sorted(p.stem for p in out_dir.glob("*.json"))
-    (out_dir / "index.json").write_text(
-        json.dumps({"translations": ids}, separators=(",", ":")),
+    # Keep the full index (with KJVA and the apocrypha) when it is there;
+    # a fresh checkout of the seven .bbl sources only knows those seven.
+    index_path = out_dir / "index.json"
+    existing = None
+    if index_path.exists():
+        try:
+            existing = json.loads(index_path.read_text(encoding="utf-8"))
+        except ValueError:
+            existing = None
+    if existing and existing.get("schema") == 2:
+        extras = [entry for entry in existing.get("translations", [])
+                  if entry["id"] in ("kjva", "apocrypha")]
+        rows = [{"id": data["id"], "abbrev": data["abbrev"], "name": data["name"], "books": len(data["books"])}
+                for data in written] + extras
+    else:
+        rows = [{"id": data["id"], "abbrev": data["abbrev"], "name": data["name"], "books": len(data["books"])}
+                for data in written]
+    index_path.write_text(
+        json.dumps({"schema": 2, "translations": rows}, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
     return 0
