@@ -113,14 +113,14 @@ None at runtime. Everything the panel reads is committed: the ten translation JS
 
 - **KJVA** — the eBible.org King James Version + Apocrypha USFM, with the bundled KJV text for the 66 shared books.
 - **APOC** — 3 and 4 Maccabees, the Letter of Jeremiah and Psalm 151 from Brenton's Septuagint, plus 1 Enoch and Jubilees in R. H. Charles's 1913 translation. `tools/usfm.py` converts the USFM.
-- **GNOS** — the eleven Gnostic Gospels, from the [gnostic-gospels reading edition](https://github.com/sybil-solutions/gnostic-gospels) wiki. `tools/build_gnostic.py` converts its Markdown; the translations and their rights are listed in [LICENSES.md](LICENSES.md).
+- **GNOS** — the eleven Gnostic Gospels in public-domain translations by Mark M. Mattison and Samuel Zinner: Mary and Judas from the [gnostic-gospels reading edition](https://github.com/sybil-solutions/gnostic-gospels) wiki, the rest from Mattison's pages at luminescence-llc.net and from Other Gospels. `tools/build_gnostic.py` converts them; every translation and its public-domain dedication is listed in [LICENSES.md](LICENSES.md).
 
 To refresh everything:
 
 ```bash
 tools/fetch_sources.sh   # the seven bible-rs translations
 tools/fetch_extras.sh    # KJVA, Brenton and Charles
-tools/fetch_gnostic.sh   # the Gnostic Gospels reading edition
+tools/fetch_gnostic.sh   # the Gnostic Gospels
 ```
 
 The generated files are committed so installing the plugin needs no Python, Rust or network. See [LICENSES.md](LICENSES.md) for every translation notice and the Literata OFL.
@@ -131,9 +131,9 @@ The panel knows 97 books. A translation carries only the books it actually print
 
 ## Gnostic Gospels
 
-The eleven texts sit in their own group at the end of the library, after the pseudepigrapha: Thomas, Mary, Truth, the Apocryphon of John, Philip, Judas, the Hypostasis of the Archons, On the Origin of the World, the Thunder Perfect Mind, the Dialogue of the Savior and the Gospel of the Egyptians. Each is one chapter; Thomas and Philip keep their numbered sayings, the Apocryphon keeps its numbered sections, and Mary and Judas keep their manuscript page numbers as headings.
+The eleven texts sit in their own group at the end of the library, after the pseudepigrapha: Thomas, Mary, Truth, the Apocryphon of John, Philip, Judas, the Hypostasis of the Archons, On the Origin of the World, the Thunder Perfect Mind, the Dialogue of the Savior and the Gospel of the Egyptians. Each is one chapter. Thomas keeps its numbered sayings and the Apocryphon its numbered sections; Mary and Judas keep their manuscript page numbers as headings; the other texts read a paragraph (in Thunder, a stanza) to a verse under the translators' section titles.
 
-Two of the translations are public domain (Mattison's Mary and Judas); the rest are twentieth-century scholarly translations published openly by the Coptic Gnostic Library Project. They are included with attribution as a local reading edition — see [LICENSES.md](LICENSES.md) before redistributing.
+All eleven translations are in the public domain: Mark M. Mattison's Thomas, Mary, Truth, Philip and Judas, and Samuel Zinner's translations, edited by Mattison, of the rest. [LICENSES.md](LICENSES.md) quotes each dedication and gives its source.
 
 ## Layout
 
@@ -155,7 +155,7 @@ Theme.qml            tones mixed from the bar's theme
 Caps.qml, Pill.qml   small-caps label and header pill
 Model.js             canon, reference parser, chapter flow and pagination, library rows, search, state migration
 spacer.png           one transparent pixel that pads the verse-number column
-data/*.json          ten translations (nine public domain, one mixed)
+data/*.json          ten translations, all public domain
 fonts/               Literata (OFL)
 test/                node --test test/
 tools/               source fetch and .bbl / USFM / Markdown → JSON converters

@@ -75,24 +75,33 @@ Both books are canonical in the Ethiopian Orthodox Tewahedo Church. Charles's ed
 
 ## Gnostic Gospels (GNOS)
 
-- License: mixed. Two texts are public domain; the rest are copyrighted scholarly translations, included with attribution. See below.
-- Source: the *Gnostic Gospels* reading edition, <https://github.com/sybil-solutions/gnostic-gospels>, whose wiki carries the same text as its PDFs. Each translation is the one named by that edition.
+- License: Public Domain. Every text is a translation its translator has committed to the public domain; each dedication is quoted below.
+- Translators: Mark M. Mattison, and Samuel Zinner (edited by Mark M. Mattison)
+- Built by `tools/fetch_gnostic.sh` and `tools/build_gnostic.py`. Codex page numbers, footnote markers and the translators' notes are left out; the words of the translations are not changed.
 
-| Text | Translator | Source |
+| Text | Translation | Source |
 | --- | --- | --- |
-| Gospel of Thomas | Thomas O. Lambdin (1959) | <https://earlychristianwritings.com/text/thomas-lambdin.html> |
-| Gospel of Mary | Mark M. Mattison (public domain) | <https://www.gospels.net/mary> |
-| Gospel of Truth | Harold W. Attridge & George W. MacRae | <https://gnosis.org/naghamm/gostruth.html> |
-| Apocryphon of John | Michael Waldstein & Frederik Wisse (long recension) | <https://gnosis.org/naghamm/apocjn-long.html> |
-| Gospel of Philip | Wesley W. Isenberg | <https://earlychristianwritings.com/text/gospelphilip.html> |
-| Gospel of Judas | Mark M. Mattison (public domain) | <https://www.gospels.net/judas> |
-| Hypostasis of the Archons | Bentley Layton | <https://gnosis.org/naghamm/hypostas.html> |
-| On the Origin of the World | Hans-Gebhard Bethge & Bentley Layton | <https://gnosis.org/naghamm/origin.html> |
-| The Thunder, Perfect Mind | George W. MacRae | <https://gnosis.org/naghamm/thunder.html> |
-| Dialogue of the Savior | Stephen Emmel | <https://gnosis.org/naghamm/dialog.html> |
-| Gospel of the Egyptians | Alexander Böhlig & Frederik Wisse | <https://gnosis.org/naghamm/goseqypt.html> |
+| Gospel of Thomas (NHC II,2) | Mark M. Mattison | <https://www.luminescence-llc.net/gospels/thomas> |
+| Gospel of Mary (BG 8502,1) | Mark M. Mattison | <https://www.luminescence-llc.net/gospels/mary>, via the Gnostic Gospels reading edition's wiki, <https://github.com/sybil-solutions/gnostic-gospels> |
+| Gospel of Truth (NHC I,3) | Mark M. Mattison | <https://www.luminescence-llc.net/gospels/truth> |
+| Apocryphon of John (NHC II,1; *The Secret Writing According to John*) | Samuel Zinner, edited by Mark M. Mattison; the Codex II text | <https://othergospels.com/john/> (data file <https://othergospels.com/john/zinner.json>) |
+| Gospel of Philip (NHC II,3) | Mark M. Mattison | <https://www.luminescence-llc.net/gospels/philip> |
+| Gospel of Judas (Codex Tchacos 3) | Mark M. Mattison | <https://www.luminescence-llc.net/gospels/judas>, via the reading edition's wiki |
+| Hypostasis of the Archons (NHC II,4; *The Substance of the Archons*) | Samuel Zinner, edited by Mark M. Mattison | <https://www.luminescence-llc.net/the-substance-of-the-archons> |
+| On the Origin of the World (NHC II,5) | Samuel Zinner, edited by Mark M. Mattison | <https://www.luminescence-llc.net/on-the-origin-of-the-world> |
+| The Thunder, Perfect Mind (NHC VI,2) | Samuel Zinner, edited by Mark M. Mattison | <https://www.luminescence-llc.net/thunder-perfect-mind> |
+| Dialogue of the Savior (NHC III,5) | Samuel Zinner, edited by Mark M. Mattison | <https://www.luminescence-llc.net/dialogue-of-the-savior> |
+| Gospel of the Egyptians (NHC III,2, with Codex IV for the lost pages III 45–48; *The Sacred Book of the Great Unseen Spirit*) | Samuel Zinner, edited by Mark M. Mattison | <https://www.luminescence-llc.net/the-sacred-book-of-the-great-unseen-spirit> |
 
-The Lambdin, Attridge & MacRae, Waldstein & Wisse, Isenberg, Layton, Bethge & Layton, MacRae, Emmel and Böhlig & Wisse translations come from the Coptic Gnostic Library Project and are published openly at the sites above; the translation text remains under that project's copyright. They are included here, with attribution, as a local reading edition. Check the rights before redistributing this data. The Mattison translations of Mary and Judas are public domain.
+Each page for Thomas, Mary, Truth, Philip, Judas, the Substance of the Archons, On the Origin of the World, Thunder, the Dialogue of the Savior and the Sacred Book of the Great Unseen Spirit opens with this notice (luminescence-llc.net is Mattison's site; gospels.net redirects to it):
+
+> The following translation has been committed to the public domain and may be freely copied and used, changed or unchanged, for any purpose.
+
+The Apocryphon of John is listed, as NHC II,1 *The Secret Writing According to John*, on Mattison's index of these translations, <https://www.luminescence-llc.net/nag-hammadi>, under:
+
+> The following new English translations have been committed to the public domain and may be freely copied and used, changed or unchanged, for any purpose. These translations from the Coptic are by Samuel Zinner and were edited by Mark M. Mattison with the generous support of Other Gospels.
+
+Other Gospels, which publishes the translation, says on <https://othergospels.com/about/>: "Other Gospels has commissioned Samuel Zinner and Mark Mattison to translate all of Nag Hammadi for the public domain", and "for the other translations, we hereby dedicate all versings and alterations we've made to the public domain per U.S. law." Its John page also offers a harmony by Stevan Davies, which is all rights reserved; only the Zinner translation (`zinner.json`, Codex II column) is used here.
 
 ## Other languages (`data/cuvs.json` … `data/lut1912.json`)
 

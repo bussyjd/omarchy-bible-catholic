@@ -112,14 +112,14 @@ var CANON = [
   { id: "gth", name: "Gospel of Thomas", abbr: "Thom", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofthomas", "thomas", "gth", "gthomas"] },
   { id: "gmary", name: "Gospel of Mary", abbr: "Mary", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofmary", "mary", "gmary", "marymagdalene"] },
   { id: "gtruth", name: "Gospel of Truth", abbr: "Truth", chapters: 1, group: "Gnostic Gospels", aliases: ["gospeloftruth", "truth", "gtruth"] },
-  { id: "apocjn", name: "Apocryphon of John", abbr: "Ap. John", chapters: 1, group: "Gnostic Gospels", aliases: ["apocryphonofjohn", "apocryphon", "secretbookofjohn", "apocjn", "apjohn"] },
+  { id: "apocjn", name: "Apocryphon of John", abbr: "Ap. John", chapters: 1, group: "Gnostic Gospels", aliases: ["apocryphonofjohn", "apocryphon", "secretbookofjohn", "secretwritingofjohn", "apocjn", "apjohn"] },
   { id: "gphil", name: "Gospel of Philip", abbr: "G.Phil", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofphilip", "gphilip", "gphil", "philipp"] },
   { id: "gjudas", name: "Gospel of Judas", abbr: "Judas", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofjudas", "gjudas", "judasiscariot"] },
-  { id: "hyparch", name: "Hypostasis of the Archons", abbr: "Hyp. Arch.", chapters: 1, group: "Gnostic Gospels", aliases: ["hypostasisofthearchons", "hypostasis", "hyparch", "realityoftherulers"] },
+  { id: "hyparch", name: "Hypostasis of the Archons", abbr: "Hyp. Arch.", chapters: 1, group: "Gnostic Gospels", aliases: ["hypostasisofthearchons", "hypostasis", "hyparch", "realityoftherulers", "substanceofthearchons"] },
   { id: "origin", name: "On the Origin of the World", abbr: "Origin", chapters: 1, group: "Gnostic Gospels", aliases: ["ontheoriginoftheworld", "originoftheworld", "origin"] },
   { id: "thunder", name: "The Thunder, Perfect Mind", abbr: "Thunder", chapters: 1, group: "Gnostic Gospels", aliases: ["thunderperfectmind", "thunder", "perfectmind"] },
   { id: "dialsav", name: "Dialogue of the Savior", abbr: "Dialogue", chapters: 1, group: "Gnostic Gospels", aliases: ["dialogueofthesavior", "dialogue", "dialsav"] },
-  { id: "gemypt", name: "Gospel of the Egyptians", abbr: "Egyptians", chapters: 1, group: "Gnostic Gospels", aliases: ["gospeloftheegyptians", "egyptians", "gemypt", "holybook"] }
+  { id: "gemypt", name: "Gospel of the Egyptians", abbr: "Egyptians", chapters: 1, group: "Gnostic Gospels", aliases: ["gospeloftheegyptians", "egyptians", "gemypt", "holybook", "sacredbook", "sacredbookofthegreatunseenspirit"] }
 ];
 
 // Group order for a library. A translation only shows the groups it carries.

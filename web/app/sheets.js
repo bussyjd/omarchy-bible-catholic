@@ -312,7 +312,7 @@ function translation(body, route) {
       if (!node) continue;
       const item = M.translationMeta(entry.id);
       const lead = item && item.english && item.english !== item.name ? item.english + " · " : "";
-      node.textContent = lead + (entry.id === "gnostic" ? "Eleven texts · licences vary" : plural(entry.books, "book") + " · " + entry.license);
+      node.textContent = lead + (entry.id === "gnostic" ? "Eleven texts · public domain" : plural(entry.books, "book") + " · " + entry.license);
     }
   }).catch(() => {});
   body.onclick = (event) => {
@@ -578,12 +578,10 @@ function licences(body) {
     catalog.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     $("#lic-list", body).innerHTML = catalog.map((entry) => {
       const item = M.translationMeta(entry.id) || {};
-      const gnostic = entry.id === "gnostic";
       return '<div class="lic"><b><span lang="' + esc(entry.language) + '">' + esc(entry.name) + "</span><code>" + esc(entry.abbrev) + "</code></b>" +
         (item.english && item.english !== entry.name ? '<p style="margin-top: 2px">' + esc(item.english) + "</p>" : "") +
-        '<span class="l">' + esc(gnostic ? "Mixed · see each text" : entry.license) + "</span>" +
-        (gnostic ? "<p>Two texts are public domain; the rest are copyrighted scholarly translations from the Coptic Gnostic Library Project, published openly and included here with attribution as a reading edition.</p>"
-          : (entry.copyright ? "<p>" + esc(entry.copyright) + "</p>" : "")) +
+        '<span class="l">' + esc(entry.license) + "</span>" +
+        (entry.copyright ? "<p>" + esc(entry.copyright) + "</p>" : "") +
         (entry.sources.length ? "<ul>" + entry.sources.map((source) => "<li><span>" + esc(source[0]) + "</span> · " + esc(source[1]) + "</li>").join("") + "</ul>" : "") + "</div>";
     }).join("");
   }).catch(() => { $("#lic-list", body).innerHTML = '<p class="quiet">The list could not be loaded. See LICENSES.md.</p>'; });

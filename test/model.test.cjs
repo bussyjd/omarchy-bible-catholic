@@ -224,9 +224,9 @@ test("the Gnostic Gospels are their own translation at the end of the canon", ()
   assert.equal(context.libraryGroups(gnos)[0].books.length, 11);
   assert.equal(context.chapterCount(gnos, "gth"), 1);
   assert.equal(context.chapterVerses(gnos, "gth", 1).length, 114);
-  assert.equal(context.chapterVerses(gnos, "gphil", 1).length, 100);
-  assert.equal(context.chapterVerses(gnos, "apocjn", 1).length, 27);
-  assert.match(context.plainText(context.verseData(gnos, "gth", 1, 1)), /^And he said/);
+  assert.equal(context.chapterVerses(gnos, "gphil", 1).length, 102);
+  assert.equal(context.chapterVerses(gnos, "apocjn", 1).length, 21);
+  assert.match(context.plainText(context.verseData(gnos, "gth", 1, 1)), /^These are the hidden sayings.*And he said/);
   assert.match(context.plainText(context.verseData(gnos, "gmary", 1, 1)), /matter/);
 });
 
