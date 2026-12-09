@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bible</title>
+<meta name="description" content="A quiet Bible reader: twenty-one translations in twelve languages, the wider canon, and a verse each day. Nothing leaves this device.">
+<meta name="theme-color" content="#0f0e0c" id="theme-color">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bible">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/Literata.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme is set before the first paint, so a light reader never flashes dark.
+(function () {
+  var want = "system";
+  try { want = (JSON.parse(localStorage.getItem("bible.settings")) || {}).theme || "system"; } catch (e) {}
+  if (want !== "light" && want !== "dark") want = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  document.documentElement.dataset.theme = want;
+  document.getElementById("theme-color").content = want === "light" ? "#f4efe4" : "#0f0e0c";
+})();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="page">
+  <header id="header"></header>
+  <main id="reader" aria-live="polite"></main>
+  <nav id="bar" aria-label="Chapter and places"></nav>
+</div>
+<div id="layers"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding: 2rem; font-family: Georgia, serif">This reader needs JavaScript to open the text.</p></noscript>
+<script src="lib/model.js"></script>
+<script src="lib/emergence.js"></script>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>

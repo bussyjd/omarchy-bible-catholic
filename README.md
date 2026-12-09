@@ -4,6 +4,12 @@
 
 A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader that turns pages instead of scrolling; the panel holds nine public-domain translations, the wider canon and a Gnostic reading edition — 97 books in all, from the Protestant canon through the deuterocanon and pseudepigrapha to the Gnostic Gospels at the end — a library, a verse of the day, live search, highlights, notes and bookmarks, opens full screen as a two-page spread, and turns the verse you are on into a shareable card. No network, no account.
 
+## On the web
+
+The same reader runs in a browser at **<https://www.sybilsolutions.ai/bible/>**, phone first: the verse-of-the-day splash, the library, search, the twelve languages, highlights, notes and bookmarks (kept in the browser, no account). Add it to a home screen, or to the Dock from Safari on a Mac, and it opens like an app and keeps every chapter you have read for offline use.
+
+Its source is [`web/`](web/); it loads this plugin's own `Model.js` and `Emergence.js`. `python3 tools/build_web.py` writes the deployable site to `web/dist/` (the translation files split per book), which is served from Cloudflare Pages.
+
 ## Install
 
 ```bash

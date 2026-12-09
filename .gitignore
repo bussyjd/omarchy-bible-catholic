@@ -1,3 +1,4 @@
 .sources/
 tools/__pycache__/
 *.pyc
+web/dist/
