@@ -31,7 +31,14 @@ Panel {
     language: Model.translationLanguage(root.translation ? root.translation.id : root.translationId)
   }
 
-  readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/omarchy"
+  // Highlights, notes and reading history are private: they live in a
+  // directory only you can open (0700), files 0600. Older versions wrote them
+  // straight into ~/.local/state/omarchy; storageSetup moves them across once.
+  readonly property string legacyStateDir: Quickshell.env("HOME") + "/.local/state/omarchy"
+  readonly property string stateDir: legacyStateDir + "/sero.bible"
+  // The state files are read only after storageSetup has made the directory
+  // private and moved any old files in, so nothing reads or writes too early.
+  property bool storageReady: false
   readonly property string statePath: stateDir + "/bible.json"
   readonly property string activityPath: stateDir + "/bible-activity.json"
   // Today's verse lives in its own watched file, so a second bar (one per
@@ -152,10 +159,10 @@ Panel {
   // ---- State file ------------------------------------------------------
   FileView {
     id: stateFile
-    path: root.statePath
+    path: root.storageReady ? root.statePath : ""
     printErrors: false
     onLoaded: {
-      if (root.stateLoaded) return;
+      if (root.stateLoaded || !root.storageReady) return;
       try {
         root.applyState(JSON.parse(text()));
       } catch (e) {
@@ -163,7 +170,7 @@ Panel {
         root.started();
       }
     }
-    onLoadFailed: { root.stateLoaded = true; root.started(); }
+    onLoadFailed: { if (root.storageReady && !root.stateLoaded) { root.stateLoaded = true; root.started(); } }
   }
 
   Timer {
@@ -245,17 +252,17 @@ Panel {
   // ---- Private reading activity ---------------------------------------
   FileView {
     id: activityFile
-    path: root.activityPath
+    path: root.storageReady ? root.activityPath : ""
     printErrors: false
     onLoaded: {
-      if (root.activityLoaded) return;
+      if (root.activityLoaded || !root.storageReady) return;
       try {
         root.applyActivity(JSON.parse(text()));
       } catch (e) {
         root.activityLoaded = true;
       }
     }
-    onLoadFailed: root.activityLoaded = true
+    onLoadFailed: if (root.storageReady) root.activityLoaded = true
   }
 
   Timer {
@@ -729,10 +736,10 @@ Panel {
   // it back. Splash.qml is how it looks.
   FileView {
     id: dailyFile
-    path: root.dailyPath
+    path: root.storageReady ? root.dailyPath : ""
     watchChanges: true
     printErrors: false
-    onLoaded: root.applyDailyFile()
+    onLoaded: if (root.storageReady) root.applyDailyFile()
     onFileChanged: reload()
   }
 
@@ -994,11 +1001,24 @@ Panel {
   onSelectedVerseChanged: saveSoon()
 
   Component.onCompleted: {
-    Quickshell.execDetached(["mkdir", "-p", root.stateDir]);
-    Quickshell.execDetached(["mkdir", "-p", root.shareDir]);
-    stateFile.reload();
-    activityFile.reload();
-    dailyFile.reload();
+    storageSetup.running = true;
+  }
+
+  // Make the state and share directories private (0700) with umask 077, move
+  // the files an older version left in ~/.local/state/omarchy, and tighten
+  // any file already there to 0600. Setting storageReady then loads them.
+  Process {
+    id: storageSetup
+    command: ["sh", "-c",
+      'umask 077; old="$1"; new="$2"; share="$3"; ' +
+      'mkdir -p "$new" "$share" && chmod 700 "$new" "$share" || exit 1; ' +
+      'for f in bible.json bible-activity.json bible-daily.json; do ' +
+      '  if [ -f "$old/$f" ] && [ ! -e "$new/$f" ]; then mv "$old/$f" "$new/$f"; fi; ' +
+      '  if [ -f "$new/$f" ]; then chmod 600 "$new/$f"; fi; ' +
+      'done; ' +
+      'find "$share" -maxdepth 1 -type f -exec chmod 600 {} +',
+      "sh", root.legacyStateDir, root.stateDir, root.shareDir]
+    onExited: root.storageReady = true
   }
 
   Timer { id: noticeTimer; interval: 2200; onTriggered: root.notice = "" }

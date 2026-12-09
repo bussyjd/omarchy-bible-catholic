@@ -95,7 +95,7 @@ It never records verse text, notes, searches, translation choices, account IDs, 
 omarchy plugin remove sero.bible
 ```
 
-The plugin writes only `bible.json`, `bible-activity.json` and `bible-daily.json` in `~/.local/state/omarchy/`, and share cards in `~/.cache/omarchy-bible/`; remove those too if you want to forget highlights, notes, bookmarks and reading history.
+The plugin writes only `bible.json`, `bible-activity.json` and `bible-daily.json` in `~/.local/state/omarchy/sero.bible/`, and share cards in `~/.cache/omarchy-bible/`. Both directories are private to you (mode 0700, files 0600); a version before 2.0 kept the three files directly in `~/.local/state/omarchy/`, and the first start of 2.0 moves them. Remove those directories too if you want to forget highlights, notes, bookmarks and reading history.
 
 ## Dependencies
 
