@@ -48,6 +48,12 @@ WORLD = [
      "Public domain", "Lutherbibel (1912). Public domain."),
 ]
 
+# eBible's simplified CUV leaves a space where a rare character in a name did
+# not survive (以弗 for 以弗仑). The traditional edition has them; a gap is
+# filled from it, converted to simplified, where the two verses line up.
+FILLS = {"cuvs": "cmn-cu89t"}
+GAP = re.compile(r"(?<=[\u3400-\u9fff]) (?=[\u3400-\u9fff])")
+
 MARKER = re.compile(r"^\\(h|toc1|toc2|toc3)\s+(.+?)\s*$", re.M)
 
 
@@ -68,10 +74,62 @@ def titles(text: str, fallback: str) -> tuple[str, str]:
     return name, abbr
 
 
+def fill_gaps(src: Path, tid: str, book_id: str, chapters) -> tuple[int, int]:
+    """Fill dropped characters from the fill edition. Returns (filled, left)."""
+    other = FILLS.get(tid)
+    if not other:
+        return 0, 0
+    import opencc  # only needed for this one edition
+    convert = opencc.OpenCC("t2s")
+    text = find_book(src / other, book_id.upper()).read_text(encoding="utf-8-sig")
+    theirs, _ = parse_book(text)
+    filled = left = 0
+    for number, chapter in enumerate(chapters):
+        if number >= len(theirs):
+            break
+        by_verse = {verse[0]: verse[2] for verse in theirs[number]}
+        for verse in chapter:
+            gaps = [m.start() for m in GAP.finditer(verse[2]) if verse[2][m.end()] != "神"]
+            if not gaps:
+                continue
+            source = convert.convert(by_verse.get(verse[0], ""))
+            body = list(verse[2])
+            for at in gaps:
+                # The two editions agree character for character around the gap.
+                if (len(source) == len(body) and source[at - 1] == body[at - 1]
+                        and "\u3400" <= source[at] <= "\u9fff"):
+                    body[at] = source[at]
+                    filled += 1
+                else:
+                    left += 1
+            verse[2] = "".join(body)
+            left -= close_gaps(verse)
+    return filled, left
+
+
+def close_gaps(verse) -> int:
+    """Drop the spaces still left between two Chinese characters: stray ones in
+    the source (你 们) and ones before a nested marker (名叫 亚当). The space
+    before 神 is the edition's honorific and stays. Returns how many went."""
+    cut = [m.start() for m in GAP.finditer(verse[2]) if verse[2][m.end()] != "神"]
+    for at in reversed(cut):
+        verse[2] = verse[2][:at] + verse[2][at + 1:]
+        for mark in verse[3]:
+            if mark[0] > at:
+                mark[0] -= 1
+        for span in verse[4]:
+            if span[0] > at:
+                span[0] -= 1
+            if span[1] > at:
+                span[1] -= 1
+    return len(cut)
+
+
 def build(src: Path, row) -> dict:
     tid, ebible, abbrev, name, lang, lang_en, lang_own, direction, licence, copyright_line = row
     root = src / ebible
     books, chapters = [], []
+    filled = left = 0
     for book in CANON:
         book_id = book[0]
         text = find_book(root, book_id.upper()).read_text(encoding="utf-8-sig")
@@ -79,8 +137,12 @@ def build(src: Path, row) -> dict:
         parsed, first = parse_book(text)
         if not any(parsed):
             raise SystemExit(f"{tid}: no verses parsed for {book_id}")
+        done, missed = fill_gaps(src, tid, book_id, parsed)
+        filled, left = filled + done, left + missed
         books.append([book_id, own_name, own_abbr, len(parsed), first, ""])
         chapters.extend(parsed)
+    if filled or left:
+        print(f"{tid}: filled {filled} dropped characters from {FILLS[tid]}, {left} left")
     return {
         "schema": 2,
         "id": tid,

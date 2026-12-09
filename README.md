@@ -27,8 +27,9 @@ The plugin registers the IPC target `sero.bible`, so `omarchy-shell shell toggle
 
 - **Pages** — a chapter is set as pages, not a scroll. Each verse starts on its own row with its number hung in the margin, a little air between verses, section headings, poetry indents with turnover lines, the KJV's translator italics, and the words of Christ in red when you press `r`. Scripture is set a step dimmer than the titles, numbers and controls around it, at a 1.6 line height. A page never breaks inside a verse. The folio under the text says where you are (`3 / 6`), and the last page turn carries on into the next chapter. Literata is bundled for Scripture; everything else follows the bar font and the theme's colours.
 - **Library** — `c`, or a click on the title. Every book of the wider canon under Old Testament, Deuterocanon, New Testament, Pseudepigrapha and Gnostic Gospels, with a chapter grid beside it and a *Continue reading* list of the places you were last on top. Type to filter (`tob`, `1 cor`), or type a reference (`jn 3:16`) and press Enter. A book the open translation does not print says which one does, and opens in it.
-- **Translations** — KJV, WEB, BSB, ASV, YLT, DBY and WBS, all public domain. KJVA carries the KJV with the 1611 Apocrypha; APOC adds 3 and 4 Maccabees, the Letter of Jeremiah, Psalm 151, 1 Enoch and Jubilees; GNOS adds the eleven Gnostic Gospels at the end of the library. `t` goes to the next one, `T` or the header pill lists them. Switching keeps the book, chapter and verse.
-- **Verse of the day** — the first time the panel opens on a new local date it shows a card: the verse, its reference, the translation and the date, with **Read in context**, **Another verse** and **Dismiss**. It never moves your place: dismissing it leaves you where you stopped reading, and only *Read in context* goes to the passage (Backspace comes back). The same day always gives the same verse; *Another verse* draws a new one and that choice is kept for the day. The sun in the header, or `d`, shows the card again at any time.
+- **Translations** — KJV, WEB, BSB, ASV, YLT, DBY and WBS, all public domain. KJVA carries the KJV with the 1611 Apocrypha; APOC adds 3 and 4 Maccabees, the Letter of Jeremiah, Psalm 151, 1 Enoch and Jubilees; GNOS adds the eleven Gnostic Gospels at the end of the library. `t` goes to the next one in the language being read, `T` or the header pill lists them. Switching keeps the book, chapter and verse.
+- **Languages** — eleven more, one translation each: Chinese (和合本), Hindi, Spanish (Reina-Valera 1909), Arabic (Van Dyck), French (Louis Segond), Bengali, Portuguese (Bíblia Livre), Russian (Synodal), Indonesian, Urdu and German (Luther 1912). The header pill, or `L`, opens the list of languages beside the translations; choosing one opens it at the same book, chapter and verse. Each script is set in a serif of its own (Noto Serif CJK, Devanagari and Bengali, Noto Naskh Arabic, Noto Nastaliq Urdu, when installed) with the leading it needs, and Arabic and Urdu read right to left: numbers hang on the right and a spread opens from the right-hand page.
+- **Verse of the day** — the first time the panel opens on a new local date it opens on a splash: the verse set large with its reference, the translation and the date, a slow simulation (fireflies, a flock, or motes of dust; `←` `→` or `1`–`3` change it) in the theme's colours behind, and **Enter** (`↵`), **Read in context** (`c`) and **Another verse** (`a`). The simulation only runs while the splash is on show, and is a single still frame when animations are turned off. It never moves your place: dismissing it leaves you where you stopped reading, and only *Read in context* goes to the passage (Backspace comes back). The same day always gives the same verse; *Another verse* draws a new one and that choice is kept for the day. The star in the header, or `d`, shows it again at any time.
 - **Search** — `/` searches the whole translation as you type, or only the open book (Tab). Every word must appear; `"exact phrase"` and `-excluded` work. Results show a snippet and jump to the verse.
 - **Jump** — `g` accepts references with fuzzy book names: `jn 3:16`, `Rom 8`, `1co13`, even `revalation 21`. Backspace returns to where you were.
 - **Study** — six highlight colours, bookmarks, and a note per verse. Copy puts the verse and reference on the clipboard.
@@ -66,6 +67,7 @@ This is a companion panel, not a replacement for bible-rs. It keeps the reader, 
 | `d` | Verse of the day |
 | `Backspace` | Back to where you were before a jump |
 | `t` / `T` | Next translation / list of translations |
+| `L` | Language |
 | `r` | Toggle red letters |
 | `+` / `-` | Larger / smaller text |
 | `s` | Reading activity |
@@ -134,7 +136,10 @@ manifest.json        plugin manifest (bar-widget)
 ReaderPanel.qml      bar mark, panel, state files, keys: the one reader
 Pages.qml            a chapter set as pages: rows, page breaks, spread, selection
 Library.qml          books by canon section, filter, chapter grid, recents
-DailyCard.qml        verse of the day
+Splash.qml           verse of the day: the words, the veil, the way in
+Emergence.qml        the field behind it, one item a point
+Emergence.js         its simulations: fireflies, flocking, motes
+Daystar.qml          the mark of the verse of the day
 SearchView.qml       search
 ActivityView.qml     reading activity and the tracking switch
 ShareView.qml        verse card preview; ShareCard.qml is the card that is saved

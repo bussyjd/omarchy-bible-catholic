@@ -26,6 +26,9 @@ Panel {
     id: theme
     bar: root.bar
     serif: literata.status === FontLoader.Ready ? literata.name : theme.ui
+    // The script follows the translation that is on the page, not the one
+    // still loading.
+    language: Model.translationLanguage(root.translation ? root.translation.id : root.translationId)
   }
 
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/omarchy"
@@ -107,7 +110,8 @@ Panel {
   readonly property var htmlOptions: ({
     red: theme.hex(theme.wordsOfChrist),
     accent: theme.hex(theme.searchHit),
-    redLetters: root.store.redLetters === true
+    redLetters: root.store.redLetters === true,
+    plain: theme.plain
   })
 
   // The marks of the chapter on the page, by verse number.
@@ -539,11 +543,22 @@ Panel {
     root.ensureTranslation();
   }
 
-  // `t` walks the translations that print this book, so the place is kept.
+  // `t` walks the translations in the language being read that print this
+  // book, so the place is kept and the language is not left by accident; `L`
+  // and the menu change the language.
   function cycleTranslation(delta) {
-    var next = Model.nextTranslationFor(root.translationId, root.book, delta);
+    var language = Model.translationLanguage(root.translationId);
+    var next = root.translationId;
+    for (var n = 0; n < Model.TRANSLATIONS.length; n++) {
+      next = Model.nextTranslationFor(next, root.book, delta);
+      if (next === root.translationId || Model.translationLanguage(next) === language) break;
+    }
+    if (Model.translationLanguage(next) !== language) next = root.translationId;
     if (next === root.translationId) {
-      root.say("Only " + Model.translationAbbrev(root.translationId) + " carries " + Model.bookName(root.translation, root.book));
+      var meta = Model.languageMeta(language);
+      root.say(Model.translationsIn(language).length < 2
+        ? "One translation in " + (meta ? meta.name : language) + " · L for other languages"
+        : "Only " + Model.translationAbbrev(root.translationId) + " carries " + Model.bookName(root.translation, root.book));
       return;
     }
     root.switchTranslation(next);
@@ -710,8 +725,8 @@ Panel {
   // One verse a day. The first time the reader opens on a new local date it
   // is shown as a page of its own, over the reader's place and not instead of
   // it. The date and the verse are kept in dailyPath so every bar instance
-  // agrees, "Another verse" included; later that day the header's sun brings
-  // it back.
+  // agrees, "Another verse" included; later that day the header's star brings
+  // it back. Splash.qml is how it looks.
   FileView {
     id: dailyFile
     path: root.dailyPath
@@ -778,7 +793,7 @@ Panel {
     if (!root.translation) return;
     root.refreshReading();
     if (!root.reading) return;
-    dailyCard.cursor = 0;
+    splash.reset(root.daily.date);
     root.setMode("daily");
   }
 
@@ -798,7 +813,13 @@ Panel {
     root.goTo(reading.book, reading.chapter, reading.verse);
   }
 
-  readonly property string todayLabel: new Date().toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "dddd, d MMMM")
+  // The day the verse belongs to, which is today whenever it is on show.
+  readonly property string todayLabel: {
+    var parts = String(root.daily.date || "").split("-");
+    var day = parts.length === 3 ? new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10)) : new Date();
+    if (isNaN(day.getTime())) day = new Date();
+    return day.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "dddd, d MMMM");
+  }
 
   // ---- Modes -----------------------------------------------------------
   function focusKeys() {
@@ -828,8 +849,10 @@ Panel {
     Qt.callLater(searchView.show);
   }
 
-  function openMenu() {
-    translationMenu.show();
+  // The translations of the language being read, or with `languages` the
+  // list of languages itself.
+  function openMenu(languages) {
+    translationMenu.show(languages === true);
     root.menuOpen = true;
     root.focusKeys();
   }
@@ -849,11 +872,19 @@ Panel {
   }
 
   function handleMove(dx, dy) {
-    if (root.menuOpen) { translationMenu.move(dy || dx); return; }
+    if (root.menuOpen) {
+      if (dy) translationMenu.move(dy);
+      else translationMenu.side(dx);
+      return;
+    }
     if (root.mode === "read") {
       if (dy) root.moveSelection(dy);
       if (dx) root.turnPage(dx);
-    } else if (root.mode === "daily") dailyCard.move(dx || dy);
+    } else if (root.mode === "daily") {
+      // Sideways changes the simulation; up and down walk the actions.
+      if (dx) splash.choose(dx);
+      else splash.move(dy);
+    }
     else if (root.mode === "library") libraryView.move(dx, dy);
     else if (root.mode === "search") searchView.move(dy);
     else if (root.mode === "stats") activityView.scroll(dy);
@@ -862,7 +893,7 @@ Panel {
   function handleReturn() {
     if (root.menuOpen) translationMenu.activate();
     else if (root.mode === "read") { if (root.selectedVerse > 0) root.copyVerse(); }
-    else if (root.mode === "daily") dailyCard.activate();
+    else if (root.mode === "daily") splash.activate();
     else if (root.mode === "library") libraryView.activate();
     else if (root.mode === "search") searchView.open(searchView.cursor);
     else if (root.mode === "share") root.copyShareImage();
@@ -871,7 +902,7 @@ Panel {
   function handleSpace(modifiers) {
     if (root.menuOpen) translationMenu.activate();
     else if (root.mode === "read") root.turnPage(modifiers & Qt.ShiftModifier ? -1 : 1);
-    else if (root.mode === "daily") dailyCard.activate();
+    else if (root.mode === "daily") splash.activate();
     else if (root.mode === "library") libraryView.activate();
   }
 
@@ -879,12 +910,15 @@ Panel {
     var key = text.toLowerCase();
     if (root.menuOpen) {
       if (key === "t") translationMenu.move(text === "T" ? -1 : 1);
+      else if (text === "L") translationMenu.side(-1);
       return;
     }
     if (root.mode === "library") { libraryView.typed(text); return; }
     if (root.mode === "daily") {
       if (key === "a") root.anotherDaily();
+      else if (key === "c") root.readDaily();
       else if (key === "d") root.setMode("read");
+      else if (text >= "1" && text <= "9") splash.pick(parseInt(text, 10) - 1);
       else if (key === "f") root.toggleFullscreen();
       return;
     }
@@ -908,6 +942,7 @@ Panel {
     else if (key === "d") root.showDaily();
     else if (text === "t") root.cycleTranslation(1);
     else if (text === "T") root.openMenu();
+    else if (text === "L") root.openMenu(true);
     else if (key === "b") root.toggleBookmark();
     else if (key === "n") root.startNote();
     else if (key === "y") root.copyVerse();
@@ -1049,8 +1084,8 @@ Panel {
         textFormat: Text.PlainText
         text: link.label
         color: linkMouse.containsMouse ? theme.strong : theme.soft
-        font.family: theme.serif
-        font.italic: true
+        font.family: theme.label
+        font.italic: !theme.plain
         font.pixelSize: Style.font.subtitle
       }
     }
@@ -1120,11 +1155,27 @@ Panel {
           root.handleSpace(modifiers);
         }
         onTabRequested: function(direction) {
-          if (root.mode === "daily") dailyCard.move(direction);
+          if (root.mode === "daily") splash.move(direction);
           else if (root.mode === "library") libraryView.focusList();
           else if (root.mode === "read" && !root.menuOpen) root.switchPanel(direction);
         }
         onTextKey: function(text) { root.handleText(text) }
+      }
+
+      // The verse of the day, across the whole panel and under its chrome.
+      Splash {
+        id: splash
+        anchors.fill: parent
+        theme: theme
+        reading: root.reading
+        dateLabel: root.todayLabel
+        shown: root.mode === "daily"
+        live: root.opened
+        fullscreen: root.fullscreen
+        topInset: header.height
+        onEnterRequested: root.setMode("read")
+        onReadRequested: root.readDaily()
+        onAnotherRequested: root.anotherDaily()
       }
 
       // In full screen the chrome keeps to a column around the pages.
@@ -1185,7 +1236,7 @@ Panel {
                 textFormat: Text.PlainText
                 text: root.chapterTitle
                 color: theme.strong
-                font.family: theme.serif
+                font.family: theme.label
                 font.pixelSize: Style.font.heading + 1
                 font.weight: Font.DemiBold
                 font.features: ({ "lnum": 1 })
@@ -1236,12 +1287,23 @@ Panel {
 
             Item { width: Style.space(6); height: 1 }
 
+            // The morning star of the splash, drawn rather than set: the
+            // icon font has a sun, which says weather, and no day star.
             ToolButton {
+              id: dailyButton
               anchors.verticalCenter: parent.verticalCenter
-              iconText: ""
+              property bool hot: false
               tooltipText: "Verse of the day (d)"
               lit: root.mode === "daily"
+              onHovered: function(isHovered) { dailyButton.hot = isHovered }
               onClicked: root.mode === "daily" ? root.setMode("read") : root.showDaily()
+
+              Daystar {
+                x: Math.round((parent.width - width) / 2)
+                y: Math.round((parent.height - height) / 2)
+                size: Math.round(Style.font.icon * 1.15) | 1
+                color: dailyButton.lit ? theme.accent : (dailyButton.hot ? theme.strong : theme.soft)
+              }
             }
 
             ToolButton {
@@ -1314,6 +1376,7 @@ Panel {
             anchors.rightMargin: frame.margin
             height: Math.max(1, Style.spacing.hairline)
             color: theme.rule
+            visible: root.mode !== "daily"
           }
         }
 
@@ -1336,8 +1399,12 @@ Panel {
               opener: root.chapter === Model.firstChapter(root.translation, root.book)
               bookTitle: Model.bookName(root.translation, root.book)
               eyebrow: Model.bookContext(root.book).label
-              chapterHead: root.singleChapter ? "" : (root.book === "psa" ? "Psalm " : "Chapter ") + root.chapter
-              fontSize: root.store.fontSize || 18
+              // English says "Chapter 3"; another language heads the chapter
+              // with the book's own name and the number.
+              chapterHead: root.singleChapter ? ""
+                : (theme.language === "en" ? (root.book === "psa" ? "Psalm " : "Chapter ") + root.chapter
+                  : Model.chapterLabel(root.translation, root.book, root.chapter))
+              fontSize: Math.round((root.store.fontSize || 18) * theme.scale)
               columns: root.fullscreen && width >= (root.store.fontSize || 18) * 70 + Style.space(100) ? 2 : 1
               selectedVerse: root.selectedVerse
               highlights: root.verseHighlights
@@ -1372,21 +1439,6 @@ Panel {
               color: theme.strong
               font.family: theme.ui
               font.pixelSize: Style.font.body
-            }
-          }
-
-          Stage {
-            name: "daily"
-
-            DailyCard {
-              id: dailyCard
-              anchors.fill: parent
-              theme: theme
-              reading: root.reading
-              dateLabel: root.todayLabel
-              onReadRequested: root.readDaily()
-              onAnotherRequested: root.anotherDaily()
-              onDismissed: root.setMode("read")
             }
           }
 
@@ -1494,6 +1546,8 @@ Panel {
           id: footer
           height: Style.space(root.fullscreen ? 48 : 42)
           anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+          // The splash has a foot of its own.
+          visible: root.mode !== "daily"
 
           Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top }
@@ -1558,8 +1612,8 @@ Panel {
                 textFormat: Text.PlainText
                 text: root.singleChapter || middle.width < Style.space(430) ? "v. " + root.selectedVerse : root.selectedReference
                 color: theme.strong
-                font.family: theme.serif
-                font.italic: true
+                font.family: theme.label
+                font.italic: !theme.plain
                 font.pixelSize: Style.font.subtitle
                 font.features: ({ "lnum": 1 })
               }
@@ -1660,7 +1714,6 @@ Panel {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: {
-                  if (root.mode === "daily") return "← → choose  ·  ↵ read in context  ·  a another verse  ·  Esc dismiss";
                   if (root.mode === "library") return "type to filter  ·  a reference and ↵ goes straight there";
                   if (root.mode === "search") return "Tab this book or all  ·  ↵ open  ·  Esc back";
                   if (root.mode === "stats") return "j k scroll  ·  Esc back";
@@ -1687,8 +1740,8 @@ Panel {
                 textFormat: Text.PlainText
                 text: root.selectedReference
                 color: theme.strong
-                font.family: theme.serif
-                font.italic: true
+                font.family: theme.label
+                font.italic: !theme.plain
                 font.pixelSize: Style.font.subtitle
               }
 

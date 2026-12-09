@@ -24,7 +24,8 @@ Item {
       ["/", "Search"],
       ["d", "Verse of the day"],
       ["⌫", "Back to where you were"],
-      ["t  T", "Next translation · list"]
+      ["t  T", "Next translation · list"],
+      ["L", "Language"]
     ] },
     { title: "A verse", rows: [
       ["j k ↓ ↑", "Next, previous verse"],
@@ -38,6 +39,7 @@ Item {
       ["+  −", "Larger, smaller text"],
       ["r", "Words of Christ in red"],
       ["s", "Reading activity"],
+      ["↵ c a", "Daily verse: in · context · another"],
       ["?", "These keys"],
       ["Esc", "Back, then close"]
     ] }

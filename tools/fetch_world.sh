@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .sources/world
 
-ids=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import build_world; print(" ".join(row[1] for row in build_world.WORLD))')
+ids=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import build_world; print(" ".join([row[1] for row in build_world.WORLD] + list(build_world.FILLS.values())))')
 for id in $ids; do
   echo "fetching $id"
   curl -fsSL -o ".sources/world/$id.zip" "https://ebible.org/Scriptures/${id}_usfm.zip"

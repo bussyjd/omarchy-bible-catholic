@@ -23,6 +23,12 @@ Item {
   readonly property string bookName: translation ? Model.bookName(translation, bookId) : ""
   readonly property int limit: 120
   property string query: ""
+  // Where book names are long ("Евангелие от Иоанна 8:12"), the reference
+  // gets a line of its own over the words instead of a column that cuts it.
+  readonly property bool stacked: {
+    for (var i = 0; i < search.results.length; i++) if (String(search.results[i].reference).length > 18) return true;
+    return false;
+  }
   property bool bookOnly: false
   property var results: []
   property int cursor: 0
@@ -172,7 +178,7 @@ Item {
       readonly property bool atCursor: index === search.cursor
 
       width: list.width
-      height: snippet.height + Style.space(20)
+      height: snippet.y + snippet.height + Style.space(11)
 
       Rectangle {
         anchors.fill: parent
@@ -188,28 +194,28 @@ Item {
         id: reference
         x: Style.space(12)
         y: Style.space(11)
-        width: Style.space(132)
+        width: search.stacked ? parent.width - Style.space(24) : Style.space(132)
         textFormat: Text.PlainText
         text: hit.modelData.reference
         color: hit.atCursor ? search.theme.strong : search.theme.soft
-        font.family: search.theme.ui
-        font.pixelSize: Style.font.bodySmall
+        font.family: search.stacked ? search.theme.label : search.theme.ui
+        font.pixelSize: search.stacked ? Style.font.body : Style.font.bodySmall
         elide: Text.ElideRight
       }
 
       Text {
         id: snippet
-        anchors.left: reference.right
-        anchors.leftMargin: Style.space(12)
-        anchors.right: parent.right
-        anchors.rightMargin: Style.space(12)
-        y: Style.space(9)
+        x: search.stacked ? Style.space(12) : reference.x + reference.width + Style.space(12)
+        width: parent.width - x - Style.space(12)
+        y: search.stacked ? reference.y + reference.height + Style.space(4) : Style.space(9)
         textFormat: Text.RichText
         text: hit.modelData.snippet
         color: search.theme.ink
-        font.family: search.theme.serif
-        font.pixelSize: Style.font.subtitle + 1
-        lineHeight: 1.12
+        font.family: search.theme.text
+        font.pixelSize: Math.round((Style.font.subtitle + 1) * search.theme.scale)
+        lineHeight: 1.12 * search.theme.spread
+        // The words run from their own side, whatever the snippet opens with.
+        horizontalAlignment: search.theme.rtl ? Text.AlignRight : Text.AlignLeft
         wrapMode: Text.WordWrap
       }
 

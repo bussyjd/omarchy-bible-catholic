@@ -461,8 +461,11 @@ function bookAbbr(translation, id) {
 
 function chapterLabel(translation, id, chapter) {
   var name = bookName(translation, id);
-  if (id === "psa") name = "Psalm";
-  if (id === "ps151") return "Psalm 151";
+  // One psalm is a "Psalm" in English; another language keeps its own name
+  // for the book.
+  var english = !translation || translationLanguage(translation.id) === "en";
+  if (id === "psa" && english) name = "Psalm";
+  if (id === "ps151" && english) return "Psalm 151";
   // A book of one chapter is cited by its name alone: "Jude", "Thomas".
   if (chapterCount(translation, id) === 1 && chapter === firstChapter(translation, id)) return name;
   return name + " " + chapter;
@@ -471,8 +474,19 @@ function chapterLabel(translation, id, chapter) {
 function referenceLabel(translation, id, chapter, verse, end) {
   var label = chapterLabel(translation, id, chapter);
   var single = chapterCount(translation, id) === 1 && chapter === firstChapter(translation, id);
-  if (verse !== undefined && verse !== null && verse > 0)
-    label += (single ? " " : ":") + verse + (end && end !== verse ? "-" + end : "");
+  if (verse !== undefined && verse !== null && verse > 0) {
+    var range = end && end !== verse;
+    var tail = (single ? " " : ":") + verse + (range ? "-" + end : "");
+    // Read right to left, "2:4-5" would be reordered around its hyphen into
+    // "5-2:4". The figures are isolated as one left-to-right run (U+202A …
+    // U+202C, which print nothing) so the range reads as it does anywhere.
+    if (range && translation && isRtl(translation.id)) {
+      var cut = single ? label.length : label.lastIndexOf(" ");
+      if (single) return label + " \u202a" + tail.slice(1) + "\u202c";
+      return label.slice(0, cut + 1) + "\u202a" + label.slice(cut + 1) + tail + "\u202c";
+    }
+    label += tail;
+  }
   return label;
 }
 
@@ -563,14 +577,15 @@ function styleOpen(active, opts) {
   // CSS color on a span is not reliable across Qt versions.
   if (active[0] && opts.redLetters) open += '<font color="' + opts.red + '">';
   if (active[5]) open += "<b>";
-  if (active[1] || active[3] || active[4]) open += "<i>";
+  // A script with no italic of its own is not slanted (opts.plain).
+  if ((active[1] || active[3] || active[4]) && !opts.plain) open += "<i>";
   if (active[2] || active[6]) open += '<span style="font-variant:small-caps">';
   return open;
 }
 function styleClose(active, opts) {
   var close = "";
   if (active[2] || active[6]) close += "</span>";
-  if (active[1] || active[3] || active[4]) close += "</i>";
+  if ((active[1] || active[3] || active[4]) && !opts.plain) close += "</i>";
   if (active[5]) close += "</b>";
   if (active[0] && opts.redLetters) close += "</font>";
   return close;
@@ -775,7 +790,8 @@ function snippet(text, token, opts) {
 
 // ---- Reference parsing ------------------------------------------------
 function parseReference(input, currentBook, translation) {
-  var text = String(input || "").toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
+  // Direction marks come along when a reference is pasted; they are not part of it.
+  var text = String(input || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
   if (!text) return null;
 
   var verseOnly = text.match(/^(\d+)(?::(\d+)(?:-(\d+))?)?$/);
@@ -1321,6 +1337,11 @@ function chapterFlow(translation, id, chapter, opts) {
 //   iconFont, bookmarkGlyph, noteGlyph,
 //   highlights: { verse: "#rrggbb" }, bookmarks: { verse: true }, notes: { verse: true },
 //   chapterHead                   the line that opens the chapter, if any
+//   rtl                           a script read right to left: every block is
+//                                 set that way, so the gutter and the hung
+//                                 number are on the right
+//   plain                         a script with no italic or capitals: nothing
+//                                 is slanted or letterspaced
 // }
 // Returns { html, verses, blocks }: the verse numbers in order, and for each
 // block printed { margin, heading, verse, lead }.
@@ -1333,9 +1354,17 @@ function flowHtml(flow, style) {
   var hang = Math.round(indent * 1.5);
   var stanza = Math.round(line * 0.6);
 
+  var rtl = style.rtl === true, plain = style.plain === true;
+  // The side a block starts from: its indent is measured from there.
+  var lead = rtl ? "margin-right:" : "margin-left:";
+
+  function tracked(pixels) {
+    return plain ? "" : "letter-spacing:" + pixels + "px;";
+  }
+
   function para(margin, css, body, align) {
     var top = out.length ? margin : 0;
-    out.push("<p" + (align ? ' align="' + align + '"' : "") + ' style="margin:0;' + (top > 0 ? "margin-top:" + top + "px;" : "") +
+    out.push("<p" + (rtl ? ' dir="rtl"' : "") + (align ? ' align="' + align + '"' : "") + ' style="margin:0;' + (top > 0 ? "margin-top:" + top + "px;" : "") +
       css + fixed + '">' + MARK_BLOCK + body + "</p>");
     return top;
   }
@@ -1378,15 +1407,15 @@ function flowHtml(flow, style) {
     var block = blocks[b];
     if (block.type === "heading") {
       var label = esc(block.text);
-      var left = "margin-left:" + gutter + "px;";
+      var left = lead + gutter + "px;";
       var top = prev && prev.type === "heading" ? Math.round(gap * 0.4) : Math.round(line * 0.9);
       var text;
       if (block.level === 0)
-        text = '<span style="font-size:' + style.labelSize + 'px;letter-spacing:' + Math.max(1, Math.round(style.labelSize * 0.18)) + 'px;color:' + style.soft + ';">' + label.toUpperCase() + "</span>";
+        text = '<span style="font-size:' + style.labelSize + 'px;' + tracked(Math.max(1, Math.round(style.labelSize * 0.18))) + 'color:' + style.soft + ';">' + label.toUpperCase() + "</span>";
       else if (block.level === 3)
-        text = '<i><span style="color:' + style.soft + ';">' + label + "</span></i>";
+        text = (plain ? "" : "<i>") + '<span style="color:' + style.soft + ';">' + label + "</span>" + (plain ? "" : "</i>");
       else if (block.level === 2)
-        text = '<span style="font-size:' + style.labelSize + 'px;letter-spacing:' + Math.max(1, Math.round(style.labelSize * 0.1)) + 'px;color:' + style.soft + ';">' + label.toUpperCase() + "</span>";
+        text = '<span style="font-size:' + style.labelSize + 'px;' + tracked(Math.max(1, Math.round(style.labelSize * 0.1))) + 'color:' + style.soft + ';">' + label.toUpperCase() + "</span>";
       else
         text = '<span style="font-weight:600;color:' + style.strong + ';">' + label + "</span>";
       printed.push({ margin: para(top, left, text), heading: true, verse: 0, lead: false });
@@ -1405,17 +1434,18 @@ function flowHtml(flow, style) {
       var css, align = "", open = "";
       if (block.type === "r" || block.type === "c") {
         // A line set right or centred has no edge to hang a number from.
-        align = block.type === "r" ? "right" : "center";
-        css = "margin-left:" + gutter + "px;";
+        // "Right" is the far edge: the left one, read right to left.
+        align = block.type === "r" ? (rtl ? "left" : "right") : "center";
+        css = lead + gutter + "px;";
         if (run.lead) open = '<span style="font-size:' + style.numberSize + 'px;color:' + style.number + ';">' + numberLabel(run) + "</span>&nbsp;";
       } else {
         var x = prose ? 0 : (Math.max(1, block.level) - 1) * indent;
         var turn = prose ? 0 : hang;
         if (run.lead) {
-          css = "margin-left:" + (gutter + x + turn) + "px;text-indent:-" + (gutter + x + turn) + "px;";
+          css = lead + (gutter + x + turn) + "px;text-indent:-" + (gutter + x + turn) + "px;";
           open = hung(run, gutter + x);
         } else {
-          css = "margin-left:" + (gutter + x + turn) + "px;" + (turn ? "text-indent:-" + turn + "px;" : "");
+          css = lead + (gutter + x + turn) + "px;" + (turn ? "text-indent:-" + turn + "px;" : "");
         }
       }
       if (run.lead) verseOrder.push(run.verse);

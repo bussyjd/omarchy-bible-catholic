@@ -61,7 +61,11 @@ Item {
 
   // ---- The page ----------------------------------------------------------
   // Leading of 1.6 and half a line between verses: rows that stand apart.
-  readonly property int line: Math.round(fontSize * 1.6)
+  // A script that stacks marks above and below its letters asks for more.
+  readonly property int line: Math.round(fontSize * 1.6 * theme.leading)
+  // A translation read right to left is the same page in a mirror: numbers
+  // hang on the right, and the first page of a spread is the right-hand one.
+  readonly property bool rtl: theme.rtl
   readonly property int verseGap: Math.max(8, Math.round(fontSize * 0.5))
   readonly property int numberColumn: Math.round(fontSize * 2.3)
   readonly property int indent: Math.round(fontSize * 1.1)
@@ -101,8 +105,8 @@ Item {
   readonly property string pixel: Qt.resolvedUrl("spacer.png")
   readonly property var figures: ({ "lnum": 1, "tnum": 1 })
 
-  TextMetrics { id: digitProbe; font.family: pages.theme.serif; font.pixelSize: pages.numberSize; font.features: pages.figures; text: "0000000000" }
-  TextMetrics { id: dashProbe; font.family: pages.theme.serif; font.pixelSize: pages.numberSize; font.features: pages.figures; text: "–" }
+  TextMetrics { id: digitProbe; font.family: pages.theme.text; font.pixelSize: pages.numberSize; font.features: pages.figures; text: "0000000000" }
+  TextMetrics { id: dashProbe; font.family: pages.theme.text; font.pixelSize: pages.numberSize; font.features: pages.figures; text: "–" }
   readonly property real digitWidth: digitProbe.advanceWidth / 10
   readonly property real dashWidth: dashProbe.advanceWidth
 
@@ -130,7 +134,9 @@ Item {
       highlights: fills,
       bookmarks: pages.bookmarks,
       notes: pages.notes,
-      chapterHead: pages.chapterHead
+      chapterHead: pages.chapterHead,
+      rtl: pages.rtl,
+      plain: pages.theme.plain
     };
   }
 
@@ -313,6 +319,9 @@ Item {
     function onAccentChanged() { pages.schedule() }
     function onPaperChanged() { pages.schedule() }
     function onSerifChanged() { pages.schedule() }
+    function onTextChanged() { pages.schedule() }
+    function onRtlChanged() { pages.schedule() }
+    function onPlainChanged() { pages.schedule() }
   }
 
   // ---- A page -----------------------------------------------------------
@@ -353,7 +362,7 @@ Item {
         textFormat: TextEdit.RichText
         wrapMode: TextEdit.WordWrap
         color: pages.theme.ink
-        font.family: pages.theme.serif
+        font.family: pages.theme.text
         font.pixelSize: pages.fontSize
         font.features: pages.figures
       }
@@ -365,13 +374,14 @@ Item {
     // The book's title, over its first chapter.
     Item {
       visible: leaf.lead > 0 && !leaf.blank
-      x: pages.numberColumn
+      x: pages.rtl ? 0 : pages.numberColumn
       width: pages.measure
       height: pages.openerHeight
 
       Caps {
         width: parent.width
         y: Math.round(pages.line * 0.1)
+        horizontalAlignment: pages.rtl ? Text.AlignRight : Text.AlignLeft
         text: pages.eyebrow
         color: pages.theme.muted
         font.family: pages.theme.ui
@@ -384,14 +394,19 @@ Item {
         textFormat: Text.PlainText
         text: pages.bookTitle
         color: pages.theme.strong
-        font.family: pages.theme.serif
-        font.pixelSize: Math.round(pages.fontSize * 1.9)
+        font.family: pages.theme.text
+        font.pixelSize: Math.round(pages.fontSize * (pages.theme.plain ? 1.6 : 1.9))
         font.weight: Font.Medium
-        font.letterSpacing: -0.2
+        font.letterSpacing: pages.theme.plain ? 0 : -0.2
+        horizontalAlignment: pages.rtl ? Text.AlignRight : Text.AlignLeft
+        // A long name ("Евангелие от Иоанна") is set smaller, not cut short.
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: pages.fontSize
         elide: Text.ElideRight
       }
 
       Rectangle {
+        x: pages.rtl ? parent.width - width : 0
         y: Math.round(pages.line * 2.75)
         width: Math.round(pages.fontSize * 2.4)
         height: Math.max(1, Style.spacing.hairline)
@@ -444,7 +459,7 @@ Item {
 
     Text {
       visible: !leaf.blank
-      x: pages.numberColumn + Math.round((pages.measure - width) / 2)
+      x: (pages.rtl ? 0 : pages.numberColumn) + Math.round((pages.measure - width) / 2)
       y: parent.height + Math.round((pages.folioRoom - height) / 2) + Style.space(4)
       textFormat: Text.PlainText
       text: (leaf.shown + 1) + " / " + pages.pageCount
@@ -460,17 +475,21 @@ Item {
     width: pages.leafWidth * pages.columns + pages.fold * (pages.columns - 1)
     height: pages.pageHeight
     // The number column is nearly empty, so the page is centred on its text.
-    x: Math.round((pages.width - width - pages.numberColumn * 0.5) / 2 + pages.slide)
+    x: Math.round((pages.width - width - pages.numberColumn * (pages.rtl ? -0.5 : 0.5)) / 2 + pages.slide * (pages.rtl ? -1 : 1))
     y: Math.max(0, Math.round((pages.height - pages.folioRoom - pages.pageHeight) / 2))
     opacity: pages.veil
 
-    Leaf { id: leafA; slot: 0 }
+    Leaf {
+      id: leafA
+      slot: 0
+      x: pages.rtl && pages.columns > 1 ? pages.leafWidth + pages.fold : 0
+    }
 
     Leaf {
       id: leafB
       slot: 1
       visible: pages.columns > 1
-      x: pages.leafWidth + pages.fold
+      x: pages.rtl ? 0 : pages.leafWidth + pages.fold
     }
 
     // The fold between the two pages of a spread.
@@ -487,7 +506,10 @@ Item {
   component Edge: MouseArea {
     id: edge
 
-    property int direction: 1
+    // Which side of the page it is on: -1 the left, 1 the right. In a book
+    // read right to left, the left edge is the way forward.
+    property int side: 1
+    readonly property int direction: pages.rtl ? -side : side
     readonly property bool live: direction < 0
       ? (pages.page > 0 || pages.canGoBack)
       : (pages.page + pages.columns < pages.pageCount || pages.canGoForward)
@@ -502,9 +524,9 @@ Item {
     Text {
       anchors.verticalCenter: parent.verticalCenter
       anchors.verticalCenterOffset: -Math.round(pages.folioRoom / 2)
-      x: edge.direction < 0 ? Style.space(14) : parent.width - width - Style.space(14)
+      x: edge.side < 0 ? Style.space(14) : parent.width - width - Style.space(14)
       textFormat: Text.PlainText
-      text: edge.direction < 0 ? "‹" : "›"
+      text: edge.side < 0 ? "‹" : "›"
       color: edge.containsMouse ? pages.theme.strong : pages.theme.faint
       opacity: edge.live ? (edge.containsMouse ? 1 : 0.55) : 0
       font.family: pages.theme.serif
@@ -514,8 +536,8 @@ Item {
     }
   }
 
-  Edge { direction: -1; anchors.left: parent.left }
-  Edge { direction: 1; anchors.right: parent.right }
+  Edge { side: -1; anchors.left: parent.left }
+  Edge { side: 1; anchors.right: parent.right }
 
   property real wheelRemainder: 0
   WheelHandler {

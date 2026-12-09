@@ -11,6 +11,10 @@ Rectangle {
   property string body: ""
   property string translation: ""
   property string serif: "Georgia"
+  // The translation's script: more leading where it needs it, and no
+  // letterspacing or quotation marks of another script's where it has its own.
+  property real leading: 1
+  property bool plain: false
 
   readonly property int pad: 84
 
@@ -33,9 +37,9 @@ Rectangle {
     width: card.width - card.pad * 2
     text: card.reference.toUpperCase()
     color: "#d9b56b"
-    font.family: "Inter"
-    font.pixelSize: 22
-    font.letterSpacing: 3
+    font.family: card.plain ? card.serif : "Inter"
+    font.pixelSize: card.plain ? 26 : 22
+    font.letterSpacing: card.plain ? 0 : 3
     elide: Text.ElideRight
   }
 
@@ -52,11 +56,11 @@ Rectangle {
     y: 214
     width: card.width - card.pad * 2
     height: 780
-    text: card.body === "" ? "" : "\u201C" + card.body + "\u201D"
+    text: card.body === "" || card.plain ? card.body : "\u201C" + card.body + "\u201D"
     color: "#f1ece4"
     font.family: card.serif
     font.pixelSize: 46
-    lineHeight: 1.42
+    lineHeight: 1.42 * card.leading
     wrapMode: Text.WordWrap
     verticalAlignment: Text.AlignVCenter
     fontSizeMode: Text.Fit

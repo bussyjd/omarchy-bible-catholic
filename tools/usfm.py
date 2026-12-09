@@ -214,7 +214,9 @@ class Book:
                 # Verse/chapter anchors: no printable content.
                 i = k
                 continue
-            i = k
+            # Any other character marker (\pn, \k, \qs…): keep its words, not
+            # the space that ends the marker.
+            i = body
         return "".join(out)
 
     def line(self, raw: str) -> None:

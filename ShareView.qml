@@ -40,7 +40,9 @@ Item {
       reference: share.shared.reference || ""
       body: share.shared.body || ""
       translation: share.shared.translation || ""
-      serif: share.theme.serif
+      serif: share.theme.text
+      leading: share.theme.spread
+      plain: share.theme.plain
     }
   }
 
@@ -72,6 +74,8 @@ Item {
     reference: share.shared.reference || ""
     body: share.shared.body || ""
     translation: share.shared.translation || ""
-    serif: share.theme.serif
+    serif: share.theme.text
+    leading: share.theme.spread
+    plain: share.theme.plain
   }
 }

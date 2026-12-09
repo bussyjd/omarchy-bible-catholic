@@ -390,7 +390,7 @@ Item {
           textFormat: Text.PlainText
           text: entry.pick ? entry.modelData.name : ""
           color: entry.modelData.available === false ? library.theme.muted : (entry.reading || entry.atCursor ? library.theme.strong : library.theme.ink)
-          font.family: library.theme.serif
+          font.family: library.theme.label
           font.pixelSize: Style.font.subtitle + 1
           font.weight: entry.reading ? Font.DemiBold : Font.Normal
           elide: Text.ElideRight
@@ -481,9 +481,12 @@ Item {
       textFormat: Text.PlainText
       text: library.row ? (library.row.type === "place" ? (Model.canonBook(library.row.id) || {}).name || "" : library.row.name) : ""
       color: library.theme.strong
-      font.family: library.theme.serif
+      font.family: library.theme.label
       font.pixelSize: Style.font.display
       font.weight: Font.Medium
+      // A long name is set smaller before it is cut short.
+      fontSizeMode: Text.HorizontalFit
+      minimumPixelSize: Style.font.heading
       elide: Text.ElideRight
     }
 

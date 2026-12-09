@@ -50,6 +50,51 @@ QtObject {
   readonly property string icons: Style.font.resolvedFamily
   property string serif: ui
 
+  // ---- The script of the translation being read -----------------------
+  // Literata sets Latin and Cyrillic. Every other script gets a serif of its
+  // own from the fonts the system carries, with the size and leading that
+  // script needs: Devanagari and Bengali hang from a headline and stack
+  // marks above and below it, Arabic carries its vowels over and under the
+  // line, and Nastaliq runs downhill and wants the most room of all. `serif`
+  // stays the face of the reader's own words; `text` is the face of
+  // Scripture, book names and references.
+  property string language: "en"
+  readonly property var scripts: ({
+    zh: { families: ["Noto Serif CJK SC", "Noto Serif CJK TC", "Source Han Serif SC"], scale: 1.0, leading: 1.1, spread: 1.0, plain: true },
+    hi: { families: ["Noto Serif Devanagari", "Noto Sans Devanagari"], scale: 1.02, leading: 1.14, spread: 0.96, plain: true },
+    bn: { families: ["Noto Serif Bengali", "Noto Sans Bengali"], scale: 1.02, leading: 1.14, spread: 0.96, plain: true },
+    ar: { families: ["Noto Naskh Arabic", "Amiri", "Noto Sans Arabic"], scale: 1.2, leading: 1.16, spread: 0.8, plain: true, rtl: true },
+    ur: { families: ["Noto Nastaliq Urdu", "Noto Naskh Arabic", "Noto Sans Arabic"], labels: ["Noto Naskh Arabic", "Noto Sans Arabic"],
+      scale: 1.04, leading: 1.5, spread: 0.92, plain: true, rtl: true }
+  })
+  readonly property var script: scripts[language] || null
+  readonly property var installed: Qt.fontFamilies()
+  // The first of a script's faces that is installed; with none, the reader's
+  // serif, and the system finds the glyphs where it can.
+  readonly property string text: {
+    var wanted = script ? script.families : [];
+    for (var i = 0; i < wanted.length; i++) if (installed.indexOf(wanted[i]) >= 0) return wanted[i];
+    return serif;
+  }
+  // Book names and references in the chrome, where a line has only the room
+  // of a line: Nastaliq is too tall for that, so Urdu's labels are in Naskh.
+  readonly property string label: {
+    var wanted = script && script.labels ? script.labels : [];
+    for (var i = 0; i < wanted.length; i++) if (installed.indexOf(wanted[i]) >= 0) return wanted[i];
+    return text;
+  }
+  // Scripture's size and leading against Literata's.
+  readonly property real scale: script ? script.scale : 1
+  readonly property real leading: script ? script.leading : 1
+  // The same for a line whose height is a share of the font's own, as in
+  // the splash and the share card: these faces already carry tall lines,
+  // so most want less added than Literata, not more.
+  readonly property real spread: script && script.spread ? script.spread : 1
+  // A script with no italic and no capitals is never slanted or letterspaced:
+  // a slant is not its emphasis, and spacing pulls joined letters apart.
+  readonly property bool plain: script ? script.plain === true : false
+  readonly property bool rtl: script ? script.rtl === true : false
+
   readonly property var highlighters: ["#e5c07b", "#98c379", "#61afef", "#c678dd", "#e06c75", "#d19a66"]
 
   function hasChroma(color) {
