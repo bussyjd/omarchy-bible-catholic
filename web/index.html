@@ -3,18 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bible</title>
-<meta name="description" content="A quiet Bible reader: twenty-one translations in twelve languages, the wider canon, and a verse each day. What you read, mark and write stays on your device.">
+<title>Catholic Bible</title>
+<meta name="description" content="A Catholic Bible reader: Douay-Rheims, Crampon 1923 and Torres Amat, the 73-book canon, and a verse each day. What you read, mark and write stays on your device.">
 <meta name="theme-color" content="#f4efe4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f0e0c" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="dark light">
-<meta name="application-name" content="Bible">
+<meta name="application-name" content="Catholic Bible">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Bible">
+<meta name="apple-mobile-web-app-title" content="Catholic Bible">
 <meta name="format-detection" content="telephone=no">
-<link rel="canonical" href="https://bible.sybilsolutions.ai/">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" sizes="any">
@@ -33,7 +32,7 @@
   } else want = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   root.dataset.theme = want;
   var at = /^#\/([a-z0-9]+)\/([a-z0-9]+)(\/|$)/.exec(location.hash) || [], ok = /^[a-z0-9]+$/;
-  var tid = at[1] || state.translation || "kjv", book = at[2] || (state.last || {}).book || "jhn";
+  var tid = at[1] || state.translation || "drc", book = at[2] || (state.last || {}).book || "jhn";
   if (!ok.test(tid) || !ok.test(book)) return;
   ["meta", book].forEach(function (name) {
     var link = document.createElement("link");

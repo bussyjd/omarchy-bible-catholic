@@ -207,7 +207,7 @@ Item {
           Text {
             width: parent.width
             textFormat: Text.PlainText
-            text: "~/.local/state/omarchy/bible-activity.json"
+            text: "~/.local/state/omarchy/catholic.bible/bible-activity.json"
             color: activity.theme.faint
             font.family: activity.theme.ui
             font.pixelSize: Style.font.caption

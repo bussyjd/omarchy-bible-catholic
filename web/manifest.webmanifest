@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Bible",
-  "short_name": "Bible",
-  "description": "A quiet Bible reader: twenty-one translations in twelve languages, the wider canon, and a verse each day. It works offline, and what you read, mark and write stays on your device.",
+  "name": "Catholic Bible",
+  "short_name": "Catholic Bible",
+  "description": "A Catholic Bible reader: Douay-Rheims, Crampon 1923 and Torres Amat, the 73-book canon, and a verse each day. It works offline, and what you read, mark and write stays on your device.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "./",

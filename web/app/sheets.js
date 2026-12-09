@@ -25,12 +25,12 @@ function toggle(name, on, label) {
 }
 function plural(count, word) { return count + " " + word + (count === 1 ? "" : "s"); }
 
-const OMARCHY = "https://github.com/sybil-solutions/omarchy-bible";
+const OMARCHY = "https://github.com/bussyjd/omarchy-bible-catholic";
 
 // ================================================================ Library
 function library(body) {
   const tr = view.tr, group = M.groupOf(view.book);
-  const chips = M.GROUPS.map((g) => chip(g.id === "gnostic" ? "Gnostic" : g.title, group && g.id === group.id, 'data-group="' + g.id + '"')).join("");
+  const chips = M.GROUPS.map((g) => chip(g.title, group && g.id === group.id, 'data-group="' + g.id + '"')).join("");
   const recents = state.recent.map((item) => '<button type="button" class="recent" data-place="' + item.book + ":" + item.chapter + ":" + (item.verse || 0) + '"><b>' +
     esc(M.canonReference(item.book, item.chapter, 0)) + "</b><span>" + esc(whenLabel(item.at) || "Earlier") + "</span></button>").join("");
   const marks = Object.keys(state.bookmarks).sort((a, b) => state.bookmarks[b] - state.bookmarks[a]).slice(0, 24).map((key) => {
@@ -57,7 +57,7 @@ function library(body) {
       if (row.type === "group") {
         close();
         if (at) html += "</section>";
-        wide = row.id === "deutero" || row.id === "gnostic";
+        wide = false;
         html += '<section class="group" id="g-' + row.id + '"><h3 class="sec"><span>' + esc(row.title) + '</span><span class="count">' + plural(row.total, "book") + "</span></h3>";
       } else if (row.type === "section") {
         close();
@@ -313,7 +313,7 @@ function translation(body, route) {
       if (!node) continue;
       const item = M.translationMeta(entry.id);
       const lead = item && item.english && item.english !== item.name ? item.english + " · " : "";
-      node.textContent = lead + (entry.id === "gnostic" ? "Eleven texts · public domain" : plural(entry.books, "book") + " · " + entry.license);
+      node.textContent = lead + plural(entry.books, "book") + " · " + entry.license;
     }
   }).catch(() => {});
   body.onclick = (event) => {
@@ -581,11 +581,11 @@ function settingsSheet(body) {
 
 function licences(body) {
   body.innerHTML = title("Sources and licences", "Where each text comes from, and the terms it is shared under.", "Settings") +
-    '<div class="pad"><p class="prose" style="margin: 14px 0 0">The English translations are converted from the public-domain files bundled by bible-rs; the wider canon and the other languages come from the USFM editions at eBible.org. ' +
+    '<div class="pad"><p class="prose" style="margin: 14px 0 0">Douay-Rheims is the eBible.org engDRA text. Crampon 1923 and Torres Amat 1884 are the CrossWire SWORD modules FreCrampon and SpaTorresAmat1884. ' +
     'Footnotes and cross references are dropped; the words of the text are not changed. The full notices are in <a href="LICENSES.md" target="_blank" rel="noopener">LICENSES.md</a>.</p><div id="lic-list"><p class="quiet">Loading…</p></div>' +
     '<div class="lic"><b>Typefaces</b><p>Literata © 2022 The Literata Project Authors. Newsreader © 2020 The Newsreader Project Authors. Inter © 2016 The Inter Project Authors. JetBrains Mono © 2020 The JetBrains Mono Project Authors. ' +
     'All under the SIL Open Font License 1.1 and served from this site. Chinese, Devanagari, Bengali and Arabic-script text is set in Noto faces (SIL OFL 1.1) fetched from Google Fonts when a translation needs them.</p></div>' +
-    '<div class="lic"><b>Bible for Omarchy</b><p class="prose">This site is the web edition of <a href="' + OMARCHY + '" target="_blank" rel="noopener">Bible for Omarchy</a>, the same reader in your Omarchy bar. Its source, and the tools that build these texts, are there.</p></div>' +
+    '<div class="lic"><b>Catholic Bible</b><p class="prose">This site is the web edition of <a href="' + OMARCHY + '" target="_blank" rel="noopener">Catholic Bible</a>, the same reader in the Omarchy bar. It is a Catholic edition of <a href="https://github.com/sybil-solutions/omarchy-bible" target="_blank" rel="noopener">0xSero’s Omarchy Bible</a>. The source, and the tools that build these texts, are in this repository.</p></div>' +
     '<p class="prose" style="margin-top: 16px">Nothing you read, mark or write leaves this device, and there is no account. Anonymous, cookieless visit counts are kept with Cloudflare Web Analytics.</p></div>';
   needNames();
   data.catalog().then((catalog) => {

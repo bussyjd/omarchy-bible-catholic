@@ -1,53 +1,53 @@
-# Omarchy Bible
+# Catholic Bible
 
 ![The Bible panel on John 1](preview.png)
 
-A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader that turns pages instead of scrolling; the panel holds nine public-domain translations, the wider canon and a Gnostic reading edition — 97 books in all, from the Protestant canon through the deuterocanon and pseudepigrapha to the Gnostic Gospels at the end — a library, a verse of the day, live search, highlights, notes and bookmarks, opens full screen as a two-page spread, and turns the verse you are on into a shareable card. No network, no account.
+A Catholic Bible reader in the Omarchy bar. It is a Catholic edition of [Omarchy Bible](https://github.com/sybil-solutions/omarchy-bible) by 0xSero. Click the book mark for a typeset reader that turns pages instead of scrolling. The panel holds three public-domain Catholic translations — Douay-Rheims (the default), Bible Crampon 1923 and Torres Amat — and the 73-book Catholic canon, with Tobit, Judith, the Greek Esther, 1 and 2 Maccabees, Wisdom, Sirach and Baruch (the Letter of Jeremiah is Baruch 6) in Catholic order. It has a library, a verse of the day, live search, highlights, notes and bookmarks, opens full screen as a two-page spread, and turns the verse you are on into a shareable card. No network, no account.
 
 ## On the web
 
-The same reader runs in a browser at **<https://bible.sybilsolutions.ai/>**, phone first: the verse-of-the-day splash, the library, search, the twelve languages, highlights, notes and bookmarks (kept in the browser, no account). It installs as an app: Settings offers “Install app” in Chrome, Edge and on Android, “Add to Home Screen” on an iPhone or iPad, and File → Add to Dock from Safari on a Mac. Installed, it opens on its own, keeps every chapter you have read for offline use, and says when a new version is ready. Nothing you read, mark or write leaves the device; anonymous, cookieless visit counts are kept with Cloudflare Web Analytics.
+The same reader builds as a browser app from [`web/`](web/). `python3 tools/build_web.py` writes the site to `web/dist/` (the translation files split per book). This fork does not deploy that site. Nothing you read, mark or write leaves the device.
 
 Its source is [`web/`](web/); it loads this plugin's own `Model.js` and `Emergence.js`. `python3 tools/build_web.py` writes the deployable site to `web/dist/` (the translation files split per book), which is served from the root of its own domain by Cloudflare Pages. Two tools draw what is committed under `web/` and are run again only when their sources change: `tools/subset_fonts.py` (Literata in unicode-range slices; needs `fonttools` and `brotli`) and `tools/build_pwa_assets.py` (icons, shortcut icons and iOS startup images; needs `rsvg-convert`).
 
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/sybil-solutions/omarchy-bible.git
-omarchy plugin enable sero.bible --section right
+omarchy plugin add https://github.com/bussyjd/omarchy-bible-catholic.git
+omarchy plugin enable catholic.bible --section right
 ```
 
-For development, drop the checkout into `~/.config/omarchy/plugins/sero.bible`, run `omarchy-shell shell rescanPlugins`, then enable it. Saving any file reloads the plugin.
+For development, drop the checkout into `~/.config/omarchy/plugins/catholic.bible`, run `omarchy-shell shell rescanPlugins`, then enable it. Saving any file reloads the plugin.
 
 ### Hotkey
 
 The panel toggles from the bar widget. Add a key in `~/.config/hypr/bindings.lua` if you want one:
 
 ```lua
-o.bind("SUPER + CTRL + ALT + B", nil, "omarchy-shell shell toggle sero.bible")
+o.bind("SUPER + CTRL + ALT + B", nil, "omarchy-shell shell toggle catholic.bible")
 ```
 
-The plugin registers the IPC target `sero.bible`, so `omarchy-shell shell toggle sero.bible` (and `summon` / `hide`) works.
+The plugin registers the IPC target `catholic.bible`, so `omarchy-shell shell toggle catholic.bible` (and `summon` / `hide`) works. The id is not `sero.bible`, so it can sit beside the upstream plugin.
 
 ## What it does
 
-- **Pages** — a chapter is set as pages, not a scroll. Each verse starts on its own row with its number hung in the margin, a little air between verses, section headings, poetry indents with turnover lines, the KJV's translator italics, and the words of Christ in red when you press `r`. Scripture is set a step dimmer than the titles, numbers and controls around it, at a 1.6 line height. A page never breaks inside a verse. The folio under the text says where you are (`3 / 6`), and the last page turn carries on into the next chapter. Literata is bundled for Scripture; everything else follows the bar font and the theme's colours.
-- **Library** — `c`, or a click on the title. Every book of the wider canon under Old Testament, Deuterocanon, New Testament, Pseudepigrapha and Gnostic Gospels, with a chapter grid beside it and a *Continue reading* list of the places you were last on top. Type to filter (`tob`, `1 cor`), or type a reference (`jn 3:16`) and press Enter. A book the open translation does not print says which one does, and opens in it.
-- **Translations** — KJV, WEB, BSB, ASV, YLT, DBY and WBS, all public domain. KJVA carries the KJV with the 1611 Apocrypha; APOC adds 3 and 4 Maccabees, the Letter of Jeremiah, Psalm 151, 1 Enoch and Jubilees; GNOS adds the eleven Gnostic Gospels at the end of the library. `t` goes to the next one in the language being read, `T` or the header pill lists them. Switching keeps the book, chapter and verse.
-- **Languages** — eleven more, one translation each: Chinese (和合本), Hindi, Spanish (Reina-Valera 1909), Arabic (Van Dyck), French (Louis Segond), Bengali, Portuguese (Bíblia Livre), Russian (Synodal), Indonesian, Urdu and German (Luther 1912). The header pill, or `L`, opens the list of languages beside the translations; choosing one opens it at the same book, chapter and verse. Each script is set in a serif of its own (Noto Serif CJK, Devanagari and Bengali, Noto Naskh Arabic, Noto Nastaliq Urdu, when installed) with the leading it needs, and Arabic and Urdu read right to left: numbers hang on the right and a spread opens from the right-hand page.
+- **Pages** — a chapter is set as pages, not a scroll. Each verse starts on its own row with its number hung in the margin, a little air between verses, section headings, poetry indents with turnover lines, and the words of Christ in red when the source marks them and you press `r`. Scripture is set a step dimmer than the titles, numbers and controls around it, at a 1.6 line height. A page never breaks inside a verse. The folio under the text says where you are (`3 / 6`), and the last page turn carries on into the next chapter. Literata is bundled for Scripture; everything else follows the bar font and the theme's colours.
+- **Library** — `c`, or a click on the title. The 73 books under Old Testament and New Testament, in Catholic order, with a chapter grid beside it and a *Continue reading* list of the places you were last on top. Type to filter (`tob`, `1 cor`), or type a reference (`jn 3:16`) and press Enter.
+- **Translations** — Douay-Rheims (DRC, the default), Bible Crampon 1923 and Torres Amat, all public domain. `t` goes to the next one in the language being read, `T` or the header pill lists them. Switching keeps the book, chapter and verse.
+- **Languages** — English, Français and Español, one translation each. The header pill, or `L`, opens the list; choosing one opens it at the same book, chapter and verse. Douay-Rheims and Torres Amat keep Vulgate psalm numbers (Psalm 22 is the shepherd psalm, labelled with the Hebrew number in parentheses). Crampon’s Catholic2 text uses the Hebrew psalm numbers.
 - **Verse of the day** — the first time the panel opens on a new local date it opens on a splash: the verse set large with its reference, the translation and the date, a slow simulation (fireflies, a flock, or motes of dust; `←` `→` or `1`–`3` change it) in the theme's colours behind, and **Enter** (`↵`), **Read in context** (`c`) and **Another verse** (`a`). The simulation only runs while the splash is on show, and is a single still frame when animations are turned off. It never moves your place: dismissing it leaves you where you stopped reading, and only *Read in context* goes to the passage (Backspace comes back). The same day always gives the same verse; *Another verse* draws a new one and that choice is kept for the day. The star in the header, or `d`, shows it again at any time.
 - **Search** — `/` searches the whole translation as you type, or only the open book (Tab). Every word must appear; `"exact phrase"` and `-excluded` work. Results show a snippet and jump to the verse.
 - **Jump** — `g` accepts references with fuzzy book names: `jn 3:16`, `Rom 8`, `1co13`, even `revalation 21`. Backspace returns to where you were.
 - **Study** — six highlight colours, bookmarks, and a note per verse. Copy puts the verse and reference on the clipboard.
 - **Activity** — a twenty-week reading grid with chapters, active days, streak and this week. Private: dates, chapter references and counts stay in a local file, with no network calls.
-- **Share** — `i` opens a verse card: the passage typeset on a 900×1200 card with its reference and translation. Enter (or **Copy image**) puts the PNG on the clipboard to paste anywhere; `t` (or **Copy text**) copies the verse with its reference. Cards are drawn locally in `~/.cache/omarchy-bible/`, and nothing is uploaded.
+- **Share** — `i` opens a verse card: the passage typeset on a 900×1200 card with its reference and translation. Enter (or **Copy image**) puts the PNG on the clipboard to paste anywhere; `t` (or **Copy text**) copies the verse with its reference. Cards are drawn locally in `~/.cache/omarchy-catholic-bible/`, and nothing is uploaded.
 - **Full screen** — `f` or the header button fills the screen (up to the bar) and, when it is wide enough, opens the chapter as a two-page spread. The reader remembers which size you left it in.
 - **Never in the way** — the top right of the header always has a minimize button that hides the panel at once; the bar mark brings it back as you left it. In full screen there are two more: back to the card, and close (which also comes back as the card). Esc steps back one thing at a time and then closes.
-- **Remembered** — translation, place, highlights, bookmarks, notes, red-letter choice, text size, recent books and card-or-full-screen live in `~/.local/state/omarchy/bible.json`; the day's verse in `bible-daily.json` beside it. Nothing is written until the panel has been opened.
+- **Remembered** — translation, place, highlights, bookmarks, notes, red-letter choice, text size, recent books and card-or-full-screen live in `~/.local/state/omarchy/catholic.bible/bible.json`; the day's verse in `bible-daily.json` beside it. Nothing is written until the panel has been opened.
 
 ## Scope
 
-This is a companion panel, not a replacement for bible-rs. It keeps the reader, all ten bundled translations, search and the study marks. Parallel columns, compare view, licensed/online translation import, and JSON/Markdown export stay in the native app.
+This is the Catholic edition of 0xSero’s reader. It keeps the pages, library, search, verse of the day, highlights, notes, bookmarks, share cards and full screen, for the three translations above.
 
 ## Keys
 
@@ -98,42 +98,35 @@ It never records verse text, notes, searches, translation choices, account IDs, 
 ## Remove
 
 ```bash
-omarchy plugin remove sero.bible
+omarchy plugin remove catholic.bible
 ```
 
-The plugin writes only `bible.json`, `bible-activity.json` and `bible-daily.json` in `~/.local/state/omarchy/sero.bible/`, and share cards in `~/.cache/omarchy-bible/`. Both directories are private to you (mode 0700, files 0600); a version before 2.0 kept the three files directly in `~/.local/state/omarchy/`, and the first start of 2.0 moves them. Remove those directories too if you want to forget highlights, notes, bookmarks and reading history.
+The plugin writes only `bible.json`, `bible-activity.json` and `bible-daily.json` in `~/.local/state/omarchy/catholic.bible/`, and share cards in `~/.cache/omarchy-catholic-bible/`. Both directories are private to you (mode 0700, files 0600). On first start, if this directory is empty, state is copied from the upstream plugin at `~/.local/state/omarchy/sero.bible/` (or from the loose files an older build left in `~/.local/state/omarchy/`). A saved translation or book this edition does not carry — KJV, 1 Enoch, a Gnostic text — opens Douay-Rheims instead, at the same Catholic book when that book exists, and at John 3 otherwise. Remove those directories too if you want to forget highlights, notes, bookmarks and reading history.
 
 ## Dependencies
 
-None at runtime. Everything the panel reads is committed: the ten translation JSON files, Literata, and the QML. `python3` with `zstandard` plus `curl` are only needed to rebuild the text from bible-rs's `.bbl` sources.
+None at runtime. Everything the panel reads is committed: the three translation JSON files, Literata, and the QML. `curl`, `python3` and `pysword==0.2.8` are only needed to rebuild the text.
 
 ## Data
 
-`data/<id>.json` holds one translation: a `books` list (`[id, name, abbr, chapters, firstChapter, source]`) and a flat `chapters` array in that book order. The original seven 66-book translations come from bible-rs's pinned `.bbl` files via `tools/build_data.py`, which keeps the paragraph, poetry and character-span marks and rewrites byte offsets to QML string indices. The three extended translations come from `tools/build_extras.py` (KJVA and APOC) and `tools/build_gnostic.py` (GNOS):
+`data/<id>.json` holds one translation: a `books` list (`[id, name, abbr, chapters, firstChapter, source]`) and a flat `chapters` array in that book order. The words are not edited by hand. Footnotes and cross references are dropped; verse text is whatever the source published.
 
-- **KJVA** — the eBible.org King James Version + Apocrypha USFM, with the bundled KJV text for the 66 shared books.
-- **APOC** — 3 and 4 Maccabees, the Letter of Jeremiah and Psalm 151 from Brenton's Septuagint, plus 1 Enoch and Jubilees in R. H. Charles's 1913 translation. `tools/usfm.py` converts the USFM.
-- **GNOS** — the eleven Gnostic Gospels in public-domain translations by Mark M. Mattison and Samuel Zinner: Mary and Judas from the [gnostic-gospels reading edition](https://github.com/sybil-solutions/gnostic-gospels) wiki, the rest from Mattison's pages at luminescence-llc.net and from Other Gospels. `tools/build_gnostic.py` converts them; every translation and its public-domain dedication is listed in [LICENSES.md](LICENSES.md).
+- **DRC** — eBible.org `engDRA` USFM (Douay-Rheims 1899), read by `tools/usfm.py` and assembled in Catholic order by `tools/build_drc.py`. Greek Esther and Greek Daniel stay inside Esther and Daniel. Baruch 6 is the Letter of Jeremiah.
+- **CRAMPON** — CrossWire SWORD module `FreCrampon` (Catholic2), exported with pysword and parsed as OSIS by `tools/build_sword.py`.
+- **TORRES** — CrossWire SWORD module `SpaTorresAmat1884` (Vulg), the same way.
 
-To refresh everything:
+Each download is pinned by URL and SHA-256 in `tools/fetch_catholic.sh`. To refresh:
 
 ```bash
-tools/fetch_sources.sh   # the seven bible-rs translations
-tools/fetch_extras.sh    # KJVA, Brenton and Charles
-tools/fetch_gnostic.sh   # the Gnostic Gospels
+python3 -m pip install --user pysword==0.2.8
+tools/fetch_catholic.sh
 ```
 
-The generated files are committed so installing the plugin needs no Python, Rust or network. See [LICENSES.md](LICENSES.md) for every translation notice and the Literata OFL.
+The generated files are committed so installing the plugin needs no Python or network. See [LICENSES.md](LICENSES.md) for every translation notice and the Literata OFL.
 
 ## Canon
 
-The panel knows 97 books. A translation carries only the books it actually prints, so the library is per-translation: 66 in the seven classic translations, 80 in KJVA, 6 in APOC, and 11 in GNOS. Book ids are stable across translations (`tob`, `sir`, `1en`), which is what highlights, notes, bookmarks and reading history are keyed on, so switching translations keeps your place and your marks. Books a translation does not carry stay visible in the library with the translation that can open them.
-
-## Gnostic Gospels
-
-The eleven texts sit in their own group at the end of the library, after the pseudepigrapha: Thomas, Mary, Truth, the Apocryphon of John, Philip, Judas, the Hypostasis of the Archons, On the Origin of the World, the Thunder Perfect Mind, the Dialogue of the Savior and the Gospel of the Egyptians. Each is one chapter. Thomas keeps its numbered sayings and the Apocryphon its numbered sections; Mary and Judas keep their manuscript page numbers as headings; the other texts read a paragraph (in Thunder, a stanza) to a verse under the translators' section titles.
-
-All eleven translations are in the public domain: Mark M. Mattison's Thomas, Mary, Truth, Philip and Judas, and Samuel Zinner's translations, edited by Mattison, of the rest. [LICENSES.md](LICENSES.md) quotes each dedication and gives its source.
+The panel knows the 73 books of the Catholic canon, in Catholic order. Book ids are stable across the three translations (`tob`, `sir`, `bar`), which is what highlights, notes, bookmarks and reading history are keyed on, so switching translations keeps your place and your marks. Each source keeps its own chapter and verse numbers, including Vulgate psalm numbers in Douay-Rheims and Torres Amat. The Hebrew number is shown in parentheses on those psalms; the stored text is not renumbered.
 
 ## Layout
 
@@ -155,10 +148,10 @@ Theme.qml            tones mixed from the bar's theme
 Caps.qml, Pill.qml   small-caps label and header pill
 Model.js             canon, reference parser, chapter flow and pagination, library rows, search, state migration
 spacer.png           one transparent pixel that pads the verse-number column
-data/*.json          ten translations, all public domain
+data/*.json          DRC, Crampon and Torres Amat, all public domain
 fonts/               Literata (OFL)
 test/                node --test test/
-tools/               source fetch and .bbl / USFM / Markdown → JSON converters
+tools/               pinned fetch, USFM and SWORD/OSIS → JSON
 ```
 
 ## License

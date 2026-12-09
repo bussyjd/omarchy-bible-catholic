@@ -13,14 +13,27 @@ import json
 import sys
 from pathlib import Path
 
-# Chapter counts of the deuterocanon and pseudepigrapha, from the editions the
-# panel ships. The 66-book counts are already asserted by the original build.
-EXPECTED_CHAPTERS = {
-    "1es": 9, "2es": 16, "tob": 14, "jdt": 16, "estg": 7, "wis": 19,
-    "sir": 51, "bar": 6, "lje": 1, "s3y": 1, "sus": 1, "bel": 1,
-    "man": 1, "1ma": 16, "2ma": 15, "3ma": 7, "4ma": 18, "ps151": 1,
-    "1en": 108, "jub": 50,
+# The Catholic canon. Chapter counts that differ by versification (Joel,
+# Malachi, a few verse maxima) are not forced; the file's own count stands.
+# Esther, Daniel and Baruch must still carry the Greek parts and the Letter.
+REQUIRED = {
+    "gen", "exo", "lev", "num", "deu", "jos", "jdg", "rut", "1sa", "2sa",
+    "1ki", "2ki", "1ch", "2ch", "ezr", "neh", "tob", "jdt", "est", "1ma", "2ma",
+    "job", "psa", "pro", "ecc", "sng", "wis", "sir", "isa", "jer", "lam", "bar",
+    "ezk", "dan", "hos", "jol", "amo", "oba", "jon", "mic", "nam", "hab", "zep",
+    "hag", "zec", "mal", "mat", "mrk", "luk", "jhn", "act", "rom", "1co", "2co",
+    "gal", "eph", "php", "col", "1th", "2th", "1ti", "2ti", "tit", "phm", "heb",
+    "jas", "1pe", "2pe", "1jn", "2jn", "3jn", "jud", "rev",
 }
+# Books this edition does not ship.
+FORBIDDEN = {
+    "1es", "2es", "estg", "lje", "s3y", "sus", "bel", "man", "3ma", "4ma",
+    "ps151", "1en", "jub", "gth", "gmary", "gtruth", "apocjn", "gphil", "gjudas",
+    "hyparch", "origin", "thunder", "dialsav", "gemypt",
+}
+# Minimum chapter counts, so a build that dropped the Greek parts fails.
+AT_LEAST = {"tob": 14, "jdt": 16, "est": 16, "wis": 19, "sir": 51, "bar": 6,
+            "1ma": 16, "2ma": 15, "dan": 14, "psa": 150}
 
 
 def check(path: Path) -> list[str]:
@@ -41,8 +54,10 @@ def check(path: Path) -> list[str]:
     chapter_at = 0
     for book in books:
         book_id, name, abbr, count, first, source = (list(book) + [""] * 6)[:6]
-        if EXPECTED_CHAPTERS.get(book_id, count) != count:
-            problems.append(f"{path.name}: {book_id} has {count} chapters, want {EXPECTED_CHAPTERS[book_id]}")
+        if book_id in FORBIDDEN:
+            problems.append(f"{path.name}: {book_id} is not in the Catholic canon")
+        if book_id in AT_LEAST and count < AT_LEAST[book_id]:
+            problems.append(f"{path.name}: {book_id} has {count} chapters, want at least {AT_LEAST[book_id]}")
         if not name or not abbr:
             problems.append(f"{path.name}: {book_id} has no name or abbreviation")
         for index in range(count):
@@ -70,12 +85,18 @@ def check(path: Path) -> list[str]:
                         problems.append(f"{path.name}: {book_id} {expected}:{number} span {start}-{stop} outside text")
                     if style > 6:
                         problems.append(f"{path.name}: {book_id} {expected}:{number} unknown style {style}")
-                if "\\" in str(text):
-                    problems.append(f"{path.name}: {book_id} {expected}:{number} still contains a USFM marker")
+                if "\\" in str(text) or "<" in str(text):
+                    problems.append(f"{path.name}: {book_id} {expected}:{number} still contains markup")
         chapter_at += count
 
     if chapter_at != len(chapters):
         problems.append(f"{path.name}: book list walks {chapter_at} chapters, file has {len(chapters)}")
+    ids = [book[0] for book in books]
+    missing = sorted(REQUIRED - set(ids))
+    if missing:
+        problems.append(f"{path.name}: missing {', '.join(missing)}")
+    if len(ids) != len(set(ids)):
+        problems.append(f"{path.name}: duplicate book ids")
     return problems
 
 

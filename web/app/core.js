@@ -21,18 +21,18 @@ function write(key, value) {
 }
 
 export const SIZES = [15, 16.5, 18, 20, 22.5];
-export const state = read("bible.state", {
-  version: 2, translation: "kjv", home: "", last: { book: "jhn", chapter: 3, verse: 0 },
+export const state = M.settleState(read("bible.state", {
+  version: 2, translation: "drc", home: "", last: { book: "jhn", chapter: 3, verse: 0 },
   highlights: {}, bookmarks: {}, notes: {}, redLetters: false, fontSize: 18, tracking: true, recent: [], searches: []
-});
-if (!state.home) state.home = state.translation;
+}));
+if (!state.home || !M.translationMeta(state.home)) state.home = state.translation;
 for (const key of ["highlights", "bookmarks", "notes"]) if (!state[key] || typeof state[key] !== "object") state[key] = {};
 for (const key of ["recent", "searches"]) if (!Array.isArray(state[key])) state[key] = [];
 export const settings = read("bible.settings", {
   theme: "system", daily: true, field: "", motion: "auto", lastSplash: "", compare: [], compareMode: "lang", shape: "portrait", paper: "vellum", visits: 0, installHint: false
 });
-export const activity = read("bible.activity", { version: 2, days: {}, seen: [], books: [] });
-export const daily = read("bible.daily", { date: "", book: "", chapter: 0, verse: 0, roll: 0 });
+export const activity = M.settleActivity(read("bible.activity", { version: 2, days: {}, seen: [], books: [] }));
+export const daily = M.settleDaily(read("bible.daily", { date: "", book: "", chapter: 0, verse: 0, roll: 0 }));
 export const save = () => write("bible.state", state);
 export const saveSettings = () => write("bible.settings", settings);
 export const saveActivity = () => write("bible.activity", activity);

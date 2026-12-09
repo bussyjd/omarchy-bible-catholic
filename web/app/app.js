@@ -2,9 +2,9 @@
 // sheet that rises over it and is closed by pulling it down, by the ×, or by
 // the browser's back. Each is a hash route, so a static host needs no rewrites:
 //
-//   #/kjv/jhn/3            a chapter
-//   #/kjv/jhn/3/16         a verse (16-18 for a range): what a share link is
-//   #/kjv/jhn/3?sheet=…    a sheet over that chapter
+//   #/drc/jhn/3            a chapter
+//   #/drc/jhn/3/16         a verse (16-18 for a range): what a share link is
+//   #/drc/jhn/3?sheet=…    a sheet over that chapter
 import { M, $, $$, esc, icon, state, save, recordChapter, isStill, isPlain, needScript, langOf, pillHtml, toast, copyText, onAppearance } from "./core.js";
 import * as data from "./data.js";
 import { SHEETS } from "./sheets.js";
@@ -145,7 +145,7 @@ let token = 0;
 export async function render() {
   const route = parseRoute();
   const mine = ++token;
-  if (!M.translationMeta(route.tid)) route.tid = M.translationMeta(state.translation) ? state.translation : "kjv";
+  if (!M.translationMeta(route.tid)) route.tid = M.translationMeta(state.translation) ? state.translation : "drc";
   if (!M.canonBook(route.book)) {
     route.book = M.canonBook(state.last.book) ? state.last.book : "jhn";
     route.chapter = route.chapter || state.last.chapter || 0;
@@ -170,7 +170,7 @@ export async function render() {
 
 async function showPage(route, mine) {
   let tid = route.tid, book = route.book;
-  // "#/kjv/tob/1": the KJV has no Tobit, so it opens where Tobit is printed.
+  // A removed translation in the address falls back before this; every bundled text prints the canon.
   if (!M.translationCarries(tid, book)) tid = M.translationFor(tid, book);
   let tr;
   try {
