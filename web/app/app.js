@@ -14,6 +14,7 @@ export const view = { tr: null, tid: "", book: "", chapter: 0, verse: 0, end: 0,
 
 const page = $("#page"), header = $("#header"), reader = $("#reader"), bar = $("#bar"), layers = $("#layers");
 const VERSE_SHEETS = { verse: 1, note: 1, compare: 1, share: 1 };
+const SHORTCUTS = { today: 1, library: 1, search: 1 };
 
 // ---- Routes ----------------------------------------------------------------
 function parseRoute() {
@@ -24,6 +25,9 @@ function parseRoute() {
   new URLSearchParams(cut < 0 ? "" : raw.slice(cut + 1)).forEach((value, key) => { params[key] = value; });
   const sheet = params.sheet || "";
   delete params.sheet;
+  // "#today", "#library", "#search": the installed app's shortcuts. Each opens
+  // over wherever the reader was, which render() fills in.
+  if (path.length === 1 && SHORTCUTS[path[0]]) return { tid: "", book: "", chapter: 0, verse: 0, end: 0, sheet: path[0], params: {} };
   const range = /^(\d+)(?:-(\d+))?$/.exec(path[3] || "");
   return {
     tid: (path[0] || "").toLowerCase(), book: (path[1] || "").toLowerCase(), chapter: parseInt(path[2], 10) || 0,

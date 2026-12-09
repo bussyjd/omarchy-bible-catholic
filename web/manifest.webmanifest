@@ -1,10 +1,14 @@
 {
+  "id": "/",
   "name": "Bible",
   "short_name": "Bible",
-  "description": "A quiet Bible reader: twenty-one translations in twelve languages, the wider canon, and a verse each day. Everything stays on this device.",
+  "description": "A quiet Bible reader: twenty-one translations in twelve languages, the wider canon, and a verse each day. It works offline, and what you read, mark and write stays on your device.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#0f0e0c",
   "theme_color": "#0f0e0c",
@@ -12,6 +16,21 @@
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/monochrome-512.png", "sizes": "512x512", "type": "image/png", "purpose": "monochrome" }
+  ],
+  "shortcuts": [
+    { "name": "Verse of the day", "short_name": "Today", "url": "./#today", "icons": [{ "src": "icons/shortcut-today.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Library", "url": "./#library", "icons": [{ "src": "icons/shortcut-library.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Search", "url": "./#search", "icons": [{ "src": "icons/shortcut-search.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "screens/phone-today.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "The verse of the day" },
+    { "src": "screens/phone-reader.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "A chapter, set for reading" },
+    { "src": "screens/phone-library.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "The library: the whole canon, across traditions" },
+    { "src": "screens/phone-search.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Search every verse" },
+    { "src": "screens/desktop-reader.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "A chapter, set for reading" },
+    { "src": "screens/desktop-today.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "The verse of the day" }
   ]
 }

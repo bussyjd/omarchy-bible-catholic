@@ -1,6 +1,7 @@
-// Start: appearance, the first route, and the service worker.
+// Start: appearance, the first route, the offer to install, and the service worker.
 import { M, state, settings, applyAppearance } from "./core.js";
-import { render, hashFor } from "./app.js";
+import { view, render, hashFor, openSheet, redrawLayer } from "./app.js";
+import { watchInstall, watchWorker } from "./install.js";
 
 applyAppearance();
 
@@ -19,13 +20,18 @@ if (location.hash.length < 3) {
 }
 render();
 
+watchInstall(() => { if (view.route && view.route.sheet === "settings") redrawLayer(); }, () => openSheet("settings").then(() => {
+  const row = document.getElementById("install");
+  if (row) row.scrollIntoView({ block: "start" });
+}));
+
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   // On a first visit the chapter is fetched before the worker is in charge, so
   // it would not be kept. Once the worker is ready, the same addresses are asked
   // for again (they come from the browser's own cache) and it keeps them.
   const first = !navigator.serviceWorker.controller;
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.register("sw.js").then(watchWorker).catch(() => {});
     if (!first) return;
     navigator.serviceWorker.ready.then(() => setTimeout(() => {
       performance.getEntriesByType("resource").map((entry) => entry.name)

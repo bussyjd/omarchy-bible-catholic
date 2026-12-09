@@ -6,9 +6,9 @@ A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/mic
 
 ## On the web
 
-The same reader runs in a browser at **<https://www.sybilsolutions.ai/bible/>**, phone first: the verse-of-the-day splash, the library, search, the twelve languages, highlights, notes and bookmarks (kept in the browser, no account). Add it to a home screen, or to the Dock from Safari on a Mac, and it opens like an app and keeps every chapter you have read for offline use.
+The same reader runs in a browser at **<https://bible.sybilsolutions.ai/>**, phone first: the verse-of-the-day splash, the library, search, the twelve languages, highlights, notes and bookmarks (kept in the browser, no account). It installs as an app: Settings offers “Install app” in Chrome, Edge and on Android, “Add to Home Screen” on an iPhone or iPad, and File → Add to Dock from Safari on a Mac. Installed, it opens on its own, keeps every chapter you have read for offline use, and says when a new version is ready. Nothing you read, mark or write leaves the device; anonymous, cookieless visit counts are kept with Cloudflare Web Analytics.
 
-Its source is [`web/`](web/); it loads this plugin's own `Model.js` and `Emergence.js`. `python3 tools/build_web.py` writes the deployable site to `web/dist/` (the translation files split per book), which is served from Cloudflare Pages.
+Its source is [`web/`](web/); it loads this plugin's own `Model.js` and `Emergence.js`. `python3 tools/build_web.py` writes the deployable site to `web/dist/` (the translation files split per book), which is served from the root of its own domain by Cloudflare Pages. Two tools draw what is committed under `web/` and are run again only when their sources change: `tools/subset_fonts.py` (Literata in unicode-range slices; needs `fonttools` and `brotli`) and `tools/build_pwa_assets.py` (icons, shortcut icons and iOS startup images; needs `rsvg-convert`).
 
 ## Install
 

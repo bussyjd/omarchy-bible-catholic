@@ -109,6 +109,10 @@ def wrap(source_path, name):
 
 
 SHELL_SKIP = {"sw.js", "dist"}
+# Not kept with the shell: Scripture is kept as it is read, and the install
+# sheet's screenshots and iOS's startup images are only ever asked for by the
+# system, one at a time.
+SHELL_LATER = {"data", "screens", "splash"}
 
 
 def build_app(root, web_dir, dist):
@@ -135,9 +139,22 @@ def build_app(root, web_dir, dist):
             handle.write(wrap(os.path.join(root, source), name))
     shutil.copyfile(os.path.join(root, "LICENSES.md"), os.path.join(dist, "LICENSES.md"))
 
+    # The stylesheet goes into the page, so the first paint waits on one file.
+    page, sheet = os.path.join(dist, "index.html"), os.path.join(dist, "style.css")
+    with open(page, encoding="utf-8") as handle:
+        html = handle.read()
+    with open(sheet, encoding="utf-8") as handle:
+        css = handle.read()
+    link = '<link rel="stylesheet" href="style.css">'
+    if link not in html or "</style" in css:
+        raise SystemExit("index.html: the stylesheet link was not found")
+    with open(page, "w", encoding="utf-8") as handle:
+        handle.write(html.replace(link, "<style>\n" + css + "</style>"))
+    os.remove(sheet)
+
     shell, digest = ["./"], hashlib.sha1()
     for folder, dirs, files in os.walk(dist):
-        dirs[:] = sorted(d for d in dirs if not (folder == dist and d == "data"))
+        dirs[:] = sorted(d for d in dirs if not (folder == dist and d in SHELL_LATER))
         for name in sorted(files):
             path = os.path.join(folder, name)
             rel = os.path.relpath(path, dist).replace(os.sep, "/")

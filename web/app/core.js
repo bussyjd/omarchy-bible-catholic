@@ -29,7 +29,7 @@ if (!state.home) state.home = state.translation;
 for (const key of ["highlights", "bookmarks", "notes"]) if (!state[key] || typeof state[key] !== "object") state[key] = {};
 for (const key of ["recent", "searches"]) if (!Array.isArray(state[key])) state[key] = [];
 export const settings = read("bible.settings", {
-  theme: "system", daily: true, field: "", motion: "auto", lastSplash: "", compare: [], compareMode: "lang", shape: "portrait", paper: "vellum"
+  theme: "system", daily: true, field: "", motion: "auto", lastSplash: "", compare: [], compareMode: "lang", shape: "portrait", paper: "vellum", visits: 0, installHint: false
 });
 export const activity = read("bible.activity", { version: 2, days: {}, seen: [], books: [] });
 export const daily = read("bible.daily", { date: "", book: "", chapter: 0, verse: 0, roll: 0 });
@@ -65,8 +65,11 @@ export function applyAppearance() {
   const root = document.documentElement;
   const theme = settings.theme === "light" || settings.theme === "dark" ? settings.theme : (lightQuery.matches ? "light" : "dark");
   root.dataset.theme = theme;
-  const meta = $("#theme-color");
-  if (meta) meta.content = theme === "light" ? "#f4efe4" : "#0f0e0c";
+  // The browser's bars: a chosen theme colours both; otherwise each follows the device.
+  $$('meta[name="theme-color"]').forEach((meta) => {
+    const light = settings.theme === "light" || (settings.theme !== "dark" && /light/.test(meta.media));
+    meta.content = light ? "#f4efe4" : "#0f0e0c";
+  });
   root.style.setProperty("--fs", (Number(state.fontSize) || 18) + "px");
   root.classList.toggle("still", isStill());
   appearanceListeners.forEach((callback) => callback());

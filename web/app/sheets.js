@@ -5,6 +5,7 @@ import { M, $, $$, esc, icon, state, settings, activity, save, saveSettings, app
 import * as data from "./data.js";
 import { view, go, openSheet, closeSheets, backSheet, silent, setTranslation, translationForBook, selection, selectionLabel, selectionText, refreshChapter, redrawLayer, linkTo, here } from "./app.js";
 import { drawCard, cardBlob, SHAPES } from "./share.js";
+import { installKind, install } from "./install.js";
 
 function title(text, sub, back) {
   return '<div class="sheet-title"><div>' +
@@ -519,6 +520,18 @@ function share(body) {
 
 // ================================================================ Settings
 const FIELDS = [["fireflies", "Fireflies"], ["flock", "Flocking"], ["motes", "Motes"], ["still", "Still"]];
+// The offer to install: the browser's own prompt where there is one, Apple's
+// directions where there is not, and nothing when this is already the app.
+function installRow(row, value) {
+  const kind = installKind();
+  if (!kind) return "";
+  const share = '<span class="inl">' + icon("share", 14) + "</span>";
+  return '<div class="eyebrow" id="install" style="margin: 14px 0 0">App</div>' + (
+    kind === "prompt" ? row("Install app", "Opens on its own, and reads offline", value("Install"), true, 'data-install=""') :
+    kind === "ios" ? row("Add to Home Screen", "Tap Share " + share + " in the browser, then “Add to Home Screen”. It opens on its own, and reads offline.", "", true) :
+    row("Add to Dock", "In Safari’s menu bar, choose File → Add to Dock. It opens on its own, and reads offline.", "", true));
+}
+
 function settingsSheet(body) {
   const lang = M.languageMeta(langOf(view.tid));
   const row = (label, sub, right, last, attrs) => "<" + (attrs ? "button type=\"button\" " + attrs : "div") + ' class="srow' + (last ? " last" : "") + '"><span><b>' + label + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + "</span>" + right + "</" + (attrs ? "button" : "div") + ">";
@@ -538,6 +551,7 @@ function settingsSheet(body) {
     '<div class="eyebrow" style="margin: 20px 0 2px">Motion</div>' + row("Reduce motion", "Follows the device. Still background, no page slide.", '<div style="width: 150px; flex: none">' + seg("motion", [["auto", "Auto"], ["on", "On"], ["off", "Off"]], settings.motion) + "</div>", true) +
     '<div class="eyebrow" style="margin: 10px 0 0">Reading</div>' + row("Words of Christ in red", "", toggle("redLetters", state.redLetters, "Words of Christ in red")) +
     row("Reading activity", reading, toggle("tracking", state.tracking, "Reading activity"), true) +
+    installRow(row, value) +
     '<div class="eyebrow" style="margin: 14px 0 0">About</div>' + row("Sources and licences", "Every translation, its licence and its copyright", value(""), false, "data-sheet=\"licences\"") +
     '<a class="srow last" href="' + OMARCHY + '" target="_blank" rel="noopener"><span><b>Bible for Omarchy</b><small>The same reader in your Omarchy bar</small></span><span class="val">GitHub' + icon("arrow", 16) + "</span></a></div>";
   const range = $("#size", body);
@@ -551,6 +565,7 @@ function settingsSheet(body) {
     if (target.closest("[data-close]")) return closeSheets();
     const sheet = target.closest("[data-sheet]");
     if (sheet) return openSheet(sheet.dataset.sheet);
+    if (target.closest("[data-install]")) return install().then((ok) => { if (ok) toast("Installed"); });
     const set = target.closest("[data-set]"), flip = target.closest("[data-toggle]");
     if (set) {
       settings[set.dataset.set] = set.dataset.value;
@@ -571,7 +586,7 @@ function licences(body) {
     '<div class="lic"><b>Typefaces</b><p>Literata © 2022 The Literata Project Authors. Newsreader © 2020 The Newsreader Project Authors. Inter © 2016 The Inter Project Authors. JetBrains Mono © 2020 The JetBrains Mono Project Authors. ' +
     'All under the SIL Open Font License 1.1 and served from this site. Chinese, Devanagari, Bengali and Arabic-script text is set in Noto faces (SIL OFL 1.1) fetched from Google Fonts when a translation needs them.</p></div>' +
     '<div class="lic"><b>Bible for Omarchy</b><p class="prose">This site is the web edition of <a href="' + OMARCHY + '" target="_blank" rel="noopener">Bible for Omarchy</a>, the same reader in your Omarchy bar. Its source, and the tools that build these texts, are there.</p></div>' +
-    '<p class="prose" style="margin-top: 16px">Nothing you read, mark or write here leaves this device. There is no account and no analytics.</p></div>';
+    '<p class="prose" style="margin-top: 16px">Nothing you read, mark or write leaves this device, and there is no account. Anonymous, cookieless visit counts are kept with Cloudflare Web Analytics.</p></div>';
   needNames();
   data.catalog().then((catalog) => {
     const order = M.TRANSLATIONS.map((item) => item.id);
