@@ -13,9 +13,9 @@ function load(id) {
   return JSON.parse(fs.readFileSync(path.join(root, "data", `${id}.json`), "utf8"));
 }
 
-const kjv = load("kjv");
-const kjva = load("kjva");
-const apocrypha = load("apocrypha");
+const drc = load("drc");
+const crampon = load("crampon");
+const torres = load("torres");
 const options = { red: "#c95656", accent: "#e5c07b", redLetters: true };
 
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
@@ -24,17 +24,27 @@ function chapter(translation, book, number) {
   return context.chapterItems(translation, book, number, options);
 }
 
-test("the canon carries the deuterocanon and the pseudepigrapha", () => {
-  assert.equal(context.CANON.length, 97);
-  assert.ok(context.canonBook("tob"));
-  assert.ok(context.canonBook("sir"));
-  assert.ok(context.canonBook("1en"));
-  assert.equal(context.bookList(kjv).length, 66);
-  assert.equal(context.bookList(kjva).length, 80);
-  assert.equal(context.bookList(apocrypha).length, 6);
-  assert.equal(context.hasBook(kjva, "tob"), true);
-  assert.equal(context.hasBook(kjv, "tob"), false);
-  assert.equal(context.hasBook(apocrypha, "1en"), true);
+test("the canon is the 73-book Catholic canon in Catholic order", () => {
+  assert.equal(context.CANON.length, 73);
+  const ids = plain(context.CANON.map((book) => book.id));
+  assert.deepEqual(ids.slice(15, 22), ["neh", "tob", "jdt", "est", "1ma", "2ma", "job"]);
+  assert.deepEqual(ids.slice(25, 32), ["sng", "wis", "sir", "isa", "jer", "lam", "bar"]);
+  assert.equal(ids[32], "ezk");
+  assert.equal(ids[ids.length - 1], "rev");
+  assert.equal(context.canonBook("1en"), null);
+  assert.equal(context.canonBook("gth"), null);
+  assert.equal(context.canonBook("ps151"), null);
+  assert.equal(context.canonBook("lje"), null);
+  for (const translation of [drc, crampon, torres]) {
+    assert.equal(context.bookList(translation).length, 73, translation.id);
+    assert.equal(context.hasBook(translation, "tob"), true, translation.id);
+    assert.equal(context.hasBook(translation, "bar"), true, translation.id);
+    assert.ok(context.chapterCount(translation, "bar") >= 6, translation.id);
+    assert.ok(context.chapterCount(translation, "est") >= 16, translation.id);
+    assert.ok(context.chapterCount(translation, "dan") >= 14, translation.id);
+  }
+  assert.deepEqual(plain(context.languages()).map((language) => language.native), ["English", "Français", "Español"]);
+  assert.deepEqual(plain(context.TRANSLATIONS).map((item) => item.id), ["drc", "crampon", "torres"]);
 });
 
 test("reference parser accepts the shapes the jump field promises", () => {
@@ -49,100 +59,95 @@ test("reference parser accepts the shapes the jump field promises", () => {
     ["3:16", "jhn", 3, 16],
     ["tobit 6:3", "tob", 6, 3],
     ["ecclesiasticus 2", "sir", 2, 0],
-    ["enoch 2", "1en", 2, 0],
-    ["jubilees 50:1", "jub", 50, 1],
+    ["baruch 6:1", "bar", 6, 1],
+    ["juan 3:16", "jhn", 3, 16],
   ];
   for (const [input, book, number, verse] of cases) {
-    const parsed = context.parseReference(input, input === "3:16" ? "jhn" : "gen", kjva);
+    const parsed = context.parseReference(input, input === "3:16" ? "jhn" : "gen", drc);
     assert.ok(parsed, input);
     assert.equal(parsed.book, book, input);
     assert.equal(parsed.chapter, number, input);
     assert.equal(parsed.verse, verse, input);
   }
-  assert.equal(context.parseReference("nonsense", "gen", kjva), null);
+  assert.equal(context.parseReference("nonsense", "gen", drc), null);
 });
 
-test("John 3:16 is typeset with words of Christ in the chosen red", () => {
-  const items = chapter(kjv, "jhn", 3);
+test("John 3:16 is the Douay-Rheims wording", () => {
+  const items = chapter(drc, "jhn", 3);
   const verse = items.find((item) => item.type === "verse" && item.number === 16);
-  assert.match(verse.html, /^<font color="#c95656">/);
-  assert.match(verse.html, /For God so loved the world/);
+  assert.match(verse.html, /For God so loved the world, as to give his only begotten Son/);
+  assert.doesNotMatch(verse.text, /\\/);
 });
 
-test("span offsets survive curly quotes (byte offsets were converted)", () => {
-  const genesis = chapter(kjv, "gen", 4);
+test("a verse keeps its words when the markup is typeset", () => {
+  const genesis = chapter(drc, "gen", 4);
   const verse = genesis.find((item) => item.type === "verse" && item.number === 9);
-  assert.match(verse.html, /<i>is<\/i> Abel/);
-  assert.match(verse.html, /<i>Am<\/i> I my brother’s keeper/);
+  assert.match(verse.text, /my brother’s keeper/);
+  assert.doesNotMatch(verse.text, /\\/);
 });
 
 test("turning red letters off removes the font wrapper", () => {
-  const items = context.chapterItems(kjv, "jhn", 3, { ...options, redLetters: false });
+  const items = context.chapterItems(drc, "jhn", 3, { ...options, redLetters: false });
   const verse = items.find((item) => item.type === "verse" && item.number === 16);
   assert.doesNotMatch(verse.html, /<font/);
 });
 
-test("chapter data keeps poetry marks and headings out of the verse body", () => {
-  const psalm = chapter(kjv, "psa", 23);
+test("chapter data keeps the Vulgate psalm text", () => {
+  const psalm = chapter(drc, "psa", 22);
   assert.equal(psalm.filter((item) => item.type === "verse").length, 6);
-  assert.equal(psalm[0].html, "The <span style=\"font-variant:small-caps\">LORD</span> <i>is</i> my shepherd; I shall not want.");
+  assert.match(psalm[0].text, /^A psalm for David\. The Lord ruleth me/);
+  assert.equal(context.chapterLabel(drc, "psa", 22), "Psalm 22 (23)");
+  assert.equal(context.chapterLabel(crampon, "psa", 23), "LES PSAUMES 23");
+  assert.equal(context.chapterLabel(torres, "psa", 22), "Salmos 22 (23)");
 });
 
-test("deuterocanon is typeset from the KJV Apocrypha", () => {
-  const tobit = chapter(kjva, "tob", 1);
-  assert.ok(tobit[0].text.startsWith("The book of the words of Tobit"));
-  assert.equal(context.referenceLabel(kjva, "tob", 1, 2), "Tobit 1:2");
-  // The Rest of Esther keeps its KJV chapter numbers.
-  assert.equal(context.chapterCount(kjva, "estg"), 7);
-  assert.equal(context.firstChapter(kjva, "estg"), 10);
-  assert.equal(context.referenceLabel(kjva, "estg", 12, 1), "The Rest of Esther 12:1");
-  assert.ok(context.chapterVerses(kjva, "estg", 12).length > 0);
-  // KJVA carries the whole Bible, so the psalm-picker special case still works.
-  assert.equal(context.chapterLabel(kjva, "psa", 23), "Psalm 23");
+test("the deuterocanon is part of each Catholic translation", () => {
+  assert.match(context.plainText(context.verseData(drc, "tob", 1, 1)), /^Tobias of the tribe and city of Nephtali/);
+  assert.match(context.plainText(context.verseData(drc, "sir", 1, 1)), /^All wisdom is from the Lord God/);
+  assert.match(context.plainText(context.verseData(drc, "bar", 6, 1)), /^For the sins that you have committed before God/);
+  assert.match(context.plainText(context.verseData(crampon, "bar", 6, 1)), /^À cause des péchés/);
+  assert.match(context.plainText(context.verseData(torres, "bar", 6, 1)), /^Por los pecados/);
+  assert.equal(context.chapterCount(drc, "est"), 16);
+  assert.equal(context.chapterCount(drc, "dan"), 14);
+  assert.equal(context.referenceLabel(drc, "jhn", 3, 16), "John 3:16");
 });
 
-test("the extra collection has Maccabees, Psalm 151, Enoch and Jubilees", () => {
-  assert.equal(context.chapterCount(apocrypha, "1en"), 108);
-  assert.equal(context.chapterCount(apocrypha, "jub"), 50);
-  assert.equal(context.chapterCount(apocrypha, "3ma"), 7);
-  assert.equal(context.chapterCount(apocrypha, "4ma"), 18);
-  assert.equal(context.chapterCount(apocrypha, "ps151"), 1);
-  const psalm = chapter(apocrypha, "ps151", 1);
-  assert.equal(psalm.filter((item) => item.type === "verse").length, 7);
-  assert.match(psalm[0].text, /small among my brethren/);
-  assert.match(chapter(apocrypha, "1en", 1)[0].text, /^The words of the blessing of Enoch/);
+test("books outside the Catholic canon are not registered", () => {
+  for (const id of ["1en", "jub", "3ma", "4ma", "ps151", "gth", "estg", "lje"]) {
+    assert.equal(context.canonBook(id), null, id);
+  }
 });
 
-test("library groups only the books the translation carries", () => {
-  const groups = context.libraryGroups(kjva);
-  assert.deepEqual(Array.from(groups, (group) => group.title), ["Old Testament", "Deuterocanon", "New Testament"]);
-  assert.equal(groups[1].books.length, 14);
-  const apocGroups = context.libraryGroups(apocrypha);
-  assert.deepEqual(Array.from(apocGroups, (group) => group.title), ["Deuterocanon", "Pseudepigrapha"]);
-  const missing = context.missingGroups(kjv);
-  assert.ok(missing.find((group) => group.title === "Deuterocanon").books.length > 0);
+test("library groups are the Old and New Testaments", () => {
+  const groups = context.libraryGroups(drc);
+  assert.deepEqual(Array.from(groups, (group) => group.title), ["Old Testament", "New Testament"]);
+  assert.equal(groups[0].books.length, 46);
+  assert.equal(groups[1].books.length, 27);
+  assert.equal(context.missingGroups(drc).length, 0);
+  assert.equal(context.missingGroups(crampon).length, 0);
 });
 
-test("sequential navigation walks into the apocrypha", () => {
-  assert.deepEqual(plain(context.nextChapter(kjva, "mal", 4, 1)), { book: "1es", chapter: 1 });
-  assert.deepEqual(plain(context.nextChapter(kjv, "mal", 4, 1)), { book: "mat", chapter: 1 });
-  assert.equal(context.nextBook(kjva, "mal", 1), "1es");
-  assert.equal(context.nextBook(kjv, "mal", 1), "mat");
-  assert.equal(context.nextChapter(kjva, "gen", 1, -1), null);
+test("sequential navigation follows Catholic order", () => {
+  assert.deepEqual(plain(context.nextChapter(drc, "neh", 13, 1)), { book: "tob", chapter: 1 });
+  assert.deepEqual(plain(context.nextChapter(drc, "mal", 4, 1)), { book: "mat", chapter: 1 });
+  assert.equal(context.nextBook(drc, "sng", 1), "wis");
+  assert.equal(context.nextBook(drc, "lam", 1), "bar");
+  assert.equal(context.nextBook(drc, "2ma", 1), "job");
+  assert.equal(context.nextChapter(drc, "gen", 1, -1), null);
 });
 
 test("search requires every token and supports quoted phrases", () => {
-  const index = context.buildSearchIndex(kjv);
-  const phrase = Array.from(context.search(index, '"still waters"', options, 10, kjv), (hit) => hit.reference);
-  assert.deepEqual(phrase, ["Psalm 23:2"]);
-  const every = context.search(index, "God so loved", options, 5, kjv);
+  const index = context.buildSearchIndex(drc);
+  const phrase = Array.from(context.search(index, '"The Lord ruleth me"', options, 10, drc), (hit) => hit.reference);
+  assert.deepEqual(phrase, ["Psalm 22 (23):1"]);
+  const every = context.search(index, "God so loved", options, 5, drc);
   assert.ok(every.some((hit) => hit.reference === "John 3:16"));
-  assert.equal(context.search(index, "God so loved -world", options, 50, kjv).some((hit) => hit.reference === "John 3:16"), false);
+  assert.equal(context.search(index, "God so loved -world", options, 50, drc).some((hit) => hit.reference === "John 3:16"), false);
 });
 
-test("search reaches the deuterocanon in a translation that carries it", () => {
-  const index = context.buildSearchIndex(kjva);
-  const hits = context.search(index, "Tobit", options, 5, kjva);
+test("search reaches the deuterocanon", () => {
+  const index = context.buildSearchIndex(drc);
+  const hits = context.search(index, '"tribe and city of Nephtali"', options, 5, drc);
   assert.ok(hits.length > 0);
   assert.ok(hits.every((hit) => hit.reference.startsWith("Tobit")));
 });
@@ -181,7 +186,7 @@ test("an empty activity file produces a blank grid, not a broken one", () => {
 });
 
 test("the passage of the day is stable within a day and inside the translation", () => {
-  for (const translation of [kjv, kjva, apocrypha]) {
+  for (const translation of [drc, crampon, torres]) {
     const first = context.dailyReference(translation, new Date(2026, 11, 5, 0, 5));
     const last = context.dailyReference(translation, new Date(2026, 11, 5, 23, 55));
     assert.deepEqual(plain(first), plain(last));
@@ -200,49 +205,62 @@ test("the passage of the day is stable within a day and inside the translation",
 });
 
 test("the daily reading names the passage and gives its text", () => {
-  const reading = context.dailyReading(kjva, new Date(2026, 11, 9));
+  const reading = context.dailyReading(crampon, new Date(2026, 11, 9));
   assert.equal(reading.date, "2026-12-09");
   assert.ok(reading.text.length > 0);
   assert.ok(reading.reference.length > 0);
-  assert.equal(reading.translation, "KJVA");
+  assert.equal(reading.translation, "CRAMPON");
 });
 
 test("a new local date gives a new passage", () => {
-  const a = context.dailyReference(kjv, new Date(2026, 11, 5));
-  const b = context.dailyReference(kjv, new Date(2026, 11, 6));
+  const a = context.dailyReference(drc, new Date(2026, 11, 5));
+  const b = context.dailyReference(drc, new Date(2026, 11, 6));
   assert.notEqual(`${a.book}:${a.chapter}:${a.verse}`, `${b.book}:${b.chapter}:${b.verse}`);
 });
 
-test("the Gnostic Gospels are their own translation at the end of the canon", () => {
-  const gnos = load("gnostic");
-  assert.equal(gnos.books.length, 11);
-  assert.equal(context.bookList(gnos).length, 11);
-  assert.equal(context.hasBook(gnos, "gth"), true);
-  assert.equal(context.hasBook(kjva, "gth"), false);
-  assert.equal(context.nextBook(gnos, "gemypt", -1), "dialsav");
-  assert.deepEqual(Array.from(context.libraryGroups(gnos), (group) => group.title), ["Gnostic Gospels"]);
-  assert.equal(context.libraryGroups(gnos)[0].books.length, 11);
-  assert.equal(context.chapterCount(gnos, "gth"), 1);
-  assert.equal(context.chapterVerses(gnos, "gth", 1).length, 114);
-  assert.equal(context.chapterVerses(gnos, "gphil", 1).length, 102);
-  assert.equal(context.chapterVerses(gnos, "apocjn", 1).length, 21);
-  assert.match(context.plainText(context.verseData(gnos, "gth", 1, 1)), /^These are the hidden sayings.*And he said/);
-  assert.match(context.plainText(context.verseData(gnos, "gmary", 1, 1)), /matter/);
+test("saved state for a removed translation or book falls back to Douay-Rheims", () => {
+  const kept = context.settleState({
+    version: 2,
+    translation: "kjv",
+    last: { book: "jhn", chapter: 3, verse: 16 },
+    highlights: { "jhn:3:16": 1, "1en:1:1": 2, "gth:1:1": 3 },
+    bookmarks: { "tob:1:1": 1 },
+    notes: { "ps151:1:1": "gone" },
+    recent: [{ book: "1en", chapter: 1, verse: 1 }, { book: "mat", chapter: 1, verse: 1 }]
+  });
+  assert.equal(kept.translation, "drc");
+  assert.equal(kept.last.book, "jhn");
+  assert.equal(kept.last.verse, 16);
+  assert.deepEqual(plain(kept.highlights), { "jhn:3:16": 1 });
+  assert.deepEqual(plain(kept.bookmarks), { "tob:1:1": 1 });
+  assert.deepEqual(plain(kept.notes), {});
+  assert.deepEqual(plain(kept.recent.map((place) => place.book)), ["mat"]);
+
+  const removedBook = context.settleState({
+    version: 2,
+    translation: "kjva",
+    last: { book: "1en", chapter: 2, verse: 1 }
+  });
+  assert.equal(removedBook.translation, "drc");
+  assert.deepEqual(plain(removedBook.last), { book: "jhn", chapter: 3, verse: 0 });
+
+  const tobit = context.settleState({
+    version: 2,
+    translation: "apocrypha",
+    last: { book: "tob", chapter: 1, verse: 1 }
+  });
+  assert.equal(tobit.translation, "drc");
+  assert.equal(tobit.last.book, "tob");
 });
 
 test("a one-chapter book is cited by name and a number after it is a verse", () => {
-  const gnos = load("gnostic");
-  assert.equal(context.referenceLabel(gnos, "gth", 1, 34), "Gospel of Thomas 34");
-  assert.equal(context.referenceLabel(gnos, "jub", 1, 1), "Jubilees 1:1");
-  assert.equal(context.chapterLabel(gnos, "gth", 1), "Gospel of Thomas");
-  assert.equal(context.chapterLabel(kjv, "jud", 1), "Jude");
-  const parsed = context.parseReference("thomas 34", "gen", gnos);
-  assert.deepEqual(plain(parsed), { book: "gth", chapter: 1, verse: 34, end: 34 });
-  const jude = context.parseReference("jude 5", "gen", kjv);
+  assert.equal(context.chapterLabel(drc, "jud", 1), "Jude");
+  assert.equal(context.referenceLabel(drc, "jud", 1, 5), "Jude 5");
+  const jude = context.parseReference("jude 5", "gen", drc);
   assert.deepEqual(plain(jude), { book: "jud", chapter: 1, verse: 5, end: 5 });
-  const verseOnly = context.parseReference("12", "gth", gnos);
-  assert.deepEqual(plain(verseOnly), { book: "gth", chapter: 1, verse: 12, end: 12 });
-  assert.equal(context.canonReference("gth", 1, 34), "Gospel of Thomas 34");
+  const verseOnly = context.parseReference("12", "jud", drc);
+  assert.deepEqual(plain(verseOnly), { book: "jud", chapter: 1, verse: 12, end: 12 });
+  assert.equal(context.canonReference("jud", 1, 5), "Jude 5");
 });
 
 test("numbered state files migrate to book ids", () => {
@@ -288,30 +306,25 @@ test("schema-2 state is not migrated twice", () => {
 });
 
 test("a chapter flows as the translators' blocks, a run for each verse in one", () => {
-  const flow = context.chapterFlow(kjv, "gen", 1, options);
+  const flow = context.chapterFlow(drc, "gen", 1, options);
   assert.equal(flow.verses, 31);
   assert.equal(flow.first, 1);
   assert.ok(flow.blocks.every((block) => block.type === "p"));
-  // Verse 2 has no paragraph mark, so it continues the paragraph verse 1 opened.
-  assert.deepEqual(plain(flow.blocks[0].runs.map((run) => run.verse)), [1, 2]);
-  assert.match(flow.blocks[0].runs[1].html, /<i>was<\/i>/);
   const numbers = flow.blocks.flatMap((block) => block.runs.filter((run) => run.lead).map((run) => run.verse));
   assert.deepEqual(plain(numbers), Array.from({ length: 31 }, (_, index) => index + 1));
+  assert.match(flow.blocks[0].runs[0].html, /In the beginning/);
 });
 
-test("poetry keeps its lines and levels in the flow", () => {
-  const web = load("web");
-  const flow = context.chapterFlow(web, "psa", 23, options);
-  assert.deepEqual(plain(flow.blocks.slice(0, 4).map((block) => block.type + block.level)), ["q1", "q2", "q1", "q2"]);
-  assert.equal(flow.blocks[0].runs[0].html, "The LORD is my shepherd;");
-  assert.equal(flow.blocks[1].runs[0].lead, false, "a second line of a verse carries no number");
-  assert.equal(flow.blocks[1].runs[0].last, true);
+test("poetry keeps its lines in the flow", () => {
+  const flow = context.chapterFlow(drc, "psa", 22, options);
+  assert.equal(flow.blocks[0].type, "q");
+  assert.match(flow.blocks[0].runs[0].html, /The Lord ruleth me/);
 });
 
 test("the flow never changes the text", () => {
-  const flow = context.chapterFlow(apocrypha, "1en", 1, options);
+  const flow = context.chapterFlow(drc, "tob", 1, options);
   const text = flow.blocks.map((block) => block.runs.map((run) => run.html).join(" ")).join(" ");
-  const source = context.chapterVerses(apocrypha, "1en", 1).map((verse) => context.esc(verse[2].trim())).join(" ");
+  const source = context.chapterVerses(drc, "tob", 1).map((verse) => context.esc(verse[2].trim())).join(" ");
   assert.equal(text, source);
 });
 
@@ -324,7 +337,7 @@ function flowStyle(extra) {
 }
 
 test("every chapter of every bundled canon sets each verse on a row of its own", () => {
-  for (const translation of [kjv, kjva, apocrypha]) {
+  for (const translation of [drc, crampon, torres]) {
     for (const book of context.bookList(translation)) {
       for (let number = book.first; number < book.first + book.chapters; number++) {
         const flow = context.chapterFlow(translation, book.id, number, options);
@@ -341,7 +354,7 @@ test("every chapter of every bundled canon sets each verse on a row of its own",
 });
 
 test("a verse is a block with its number hung in the gutter", () => {
-  const flow = context.chapterFlow(kjv, "jhn", 3, options);
+  const flow = context.chapterFlow(drc, "jhn", 3, options);
   const page = context.flowHtml(flow, flowStyle({ highlights: { 16: "#333311" }, bookmarks: { 16: true }, notes: { 17: true } }));
   assert.equal(page.blocks.length, 36);
   assert.ok(page.blocks.every((block) => block.lead && !block.heading));
@@ -353,22 +366,17 @@ test("a verse is a block with its number hung in the gutter", () => {
   assert.match(page.html, /margin-left:46px;text-indent:-46px;[^>]*">⁣<img [^>]*width="21"[^>]*\/><span style="font-size:14px;color:#ffcc00;">16<\/span><img [^>]*width="9"[^>]*\/><span style="background-color:#333311;">/);
   assert.match(page.html, /<img [^>]*width="29"[^>]*\/><span style="font-size:14px;color:#999999;">3<\/span>/);
   // A bookmark or a note is a small mark after the verse's last word.
-  assert.match(page.html, /everlasting life\.(<\/font>)?<\/span><span style="font-family:'Icons';[^>]*>&nbsp;&nbsp;B<\/span><\/p>/);
+  assert.match(page.html, /life everlasting\.(<\/font>)?<\/span><span style="font-family:'Icons';[^>]*>&nbsp;&nbsp;B<\/span><\/p>/);
   assert.match(page.html, /&nbsp;&nbsp;N<\/span><\/p>/);
   assert.ok(!page.html.includes("<br"), "rows are blocks, not line breaks");
 });
 
-test("poetry lines sit under their verse, indented by level with turnovers further in", () => {
-  const flow = context.chapterFlow(load("web"), "psa", 23, options);
-  const page = context.flowHtml(flow, flowStyle({ chapterHead: "Psalm 23" }));
-  assert.match(page.html, /^<p style="margin:0;margin-left:46px;[^>]*">⁣<span [^>]*>PSALM 23<\/span><\/p>/);
+test("a chapter heading is its own block above the verses", () => {
+  const flow = context.chapterFlow(drc, "psa", 22, options);
+  const page = context.flowHtml(flow, flowStyle({ chapterHead: "Psalm 22 (23)" }));
+  assert.match(page.html, /^<p style="margin:0;margin-left:46px;[^>]*">⁣<span [^>]*>PSALM 22 \(23\)<\/span><\/p>/);
   assert.deepEqual(plain(page.blocks[0]), { margin: 0, heading: true, verse: 0, lead: false });
-  // "The LORD is my shepherd;" opens verse 1 at level 1: 33px of turnover.
-  assert.match(page.html, /margin-left:79px;text-indent:-79px;[^>]*">⁣<img [^>]*\/><span [^>]*>1<\/span><img [^>]*width="9"[^>]*\/>The LORD is my shepherd;/);
-  // "I shall lack nothing." is its second line, a level further in, with no number.
-  assert.match(page.html, /margin-left:101px;text-indent:-33px;[^>]*">⁣I shall lack nothing\./);
-  const second = page.blocks.findIndex((block) => block.verse === 1 && !block.lead);
-  assert.equal(page.blocks[second].margin, 0, "the lines of a verse are set solid");
+  assert.match(page.html, /The Lord ruleth me/);
 });
 
 test("pages break between verses, and a heading goes over with its verse", () => {
@@ -405,9 +413,9 @@ test("pages break between verses, and a heading goes over with its verse", () =>
   assert.deepEqual(plain(result.pages), [{ top: 0, bottom: 32, first: 0, last: 0 }]);
 });
 
-test("Psalm 119 pages without splitting a verse", () => {
-  const flow = context.chapterFlow(kjv, "psa", 119, options);
-  const page = context.flowHtml(flow, flowStyle({ chapterHead: "Psalm 119" }));
+test("the long psalm pages without splitting a verse", () => {
+  const flow = context.chapterFlow(drc, "psa", 118, options);
+  const page = context.flowHtml(flow, flowStyle({ chapterHead: "Psalm 118" }));
   assert.equal(page.verses.length, 176);
   const counts = page.blocks.map((block) => (block.heading ? 1 : 2));
   const result = context.paginate(page.blocks, counts, 32, 560, 420);
@@ -421,132 +429,95 @@ test("Psalm 119 pages without splitting a verse", () => {
   assert.equal(result.pages[result.pages.length - 1].last, page.blocks.length - 1);
 });
 
-test("the library lists the whole canon and says which translation opens a book", () => {
-  const rows = context.libraryRows(kjv, "");
+test("the library lists the whole canon", () => {
+  const rows = context.libraryRows(drc, "");
   const groups = rows.filter((row) => row.type === "group");
   assert.deepEqual(plain(groups.map((row) => [row.title, row.count, row.total])), [
-    ["Old Testament", 39, 39], ["Deuterocanon", 0, 18], ["New Testament", 27, 27],
-    ["Pseudepigrapha", 0, 2], ["Gnostic Gospels", 0, 11],
+    ["Old Testament", 46, 46], ["New Testament", 27, 27],
   ]);
-  assert.equal(rows.filter((row) => row.type === "book").length, 97);
+  assert.equal(rows.filter((row) => row.type === "book").length, 73);
   const tobit = rows.find((row) => row.id === "tob");
-  assert.equal(tobit.available, false);
-  assert.equal(tobit.via, "kjva");
-  assert.equal(tobit.viaAbbrev, "KJVA");
-  const enoch = rows.find((row) => row.id === "1en");
-  assert.equal(enoch.viaAbbrev, "APOC");
-  const thomas = rows.find((row) => row.id === "gth");
-  assert.equal(thomas.available, false);
-  assert.equal(thomas.viaAbbrev, "GNOS");
-  assert.equal(rows.find((row) => row.id === "estg").first, 10);
+  assert.equal(tobit.available, true);
+  assert.equal(rows.find((row) => row.id === "1en"), undefined);
   assert.equal(rows.find((row) => row.id === "jhn").available, true);
   const sections = rows.filter((row) => row.type === "section").map((row) => row.title);
   assert.deepEqual(plain(sections), ["Law", "History", "Wisdom", "Major prophets", "Minor prophets", "Gospels & Acts", "Letters", "Revelation"]);
-  assert.equal(context.libraryRows(kjva, "").find((row) => row.id === "tob").available, true);
 });
 
 test("the library filter narrows as it is typed and forgives a typo", () => {
-  const ids = (query) => plain(context.libraryRows(kjv, query).filter((row) => row.type === "book").map((row) => row.id));
+  const ids = (query) => plain(context.libraryRows(drc, query).filter((row) => row.type === "book").map((row) => row.id));
   assert.deepEqual(ids("tob"), ["tob"]);
   assert.deepEqual(ids("cor"), ["1co", "2co"]);
   assert.deepEqual(ids("1co13"), ["1co"]);
   assert.deepEqual(ids("revalation 21"), ["rev"]);
-  assert.deepEqual(ids("psalm 151"), ["ps151"]);
-  const john = context.libraryRows(kjv, "jn 3:16").filter((row) => row.type === "book");
+  assert.deepEqual(ids("baruch"), ["bar"]);
+  const john = context.libraryRows(drc, "jn 3:16").filter((row) => row.type === "book");
   assert.equal(john.slice().sort((a, b) => b.rank - a.rank)[0].id, "jhn");
   assert.deepEqual(ids("zzzzzz"), []);
-  assert.ok(context.libraryRows(kjv, "mac").every((row) => row.type !== "section"), "no section labels while filtering");
+  assert.ok(context.libraryRows(drc, "mac").every((row) => row.type !== "section"), "no section labels while filtering");
 });
 
 test("a book says where it sits in the canon", () => {
   assert.equal(context.bookContext("gen").label, "Old Testament · Law");
-  assert.equal(context.bookContext("tob").label, "Deuterocanon");
+  assert.equal(context.bookContext("tob").label, "Old Testament · History");
+  assert.equal(context.bookContext("wis").label, "Old Testament · Wisdom");
+  assert.equal(context.bookContext("bar").label, "Old Testament · Major prophets");
   assert.equal(context.bookContext("act").label, "New Testament · Gospels & Acts");
-  assert.equal(context.bookContext("1en").label, "Pseudepigrapha");
+  assert.equal(context.bookContext("1en").label, "");
   assert.equal(context.canonReference("psa", 23, 4), "Psalm 23:4");
   assert.equal(context.canonReference("tob", 6, 0), "Tobit 6");
-  assert.equal(context.firstChapter(kjv, "estg"), 10, "known even where the book is not carried");
 });
 
-test("cycling translations skips the ones that do not print the book", () => {
-  assert.equal(context.nextTranslationFor("kjv", "jhn", 1), "web");
-  assert.equal(context.nextTranslationFor("kjva", "jhn", 1), "kjv", "APOC has no John");
-  assert.equal(context.nextTranslationFor("kjv", "jhn", -1), "kjva");
-  assert.equal(context.nextTranslationFor("kjv", "tob", 1), "kjva");
-  assert.equal(context.nextTranslationFor("kjva", "tob", 1), "kjva", "only one translation carries Tobit");
-  assert.equal(context.nextTranslationFor("kjva", "1en", 1), "apocrypha");
+test("cycling translations stays inside the three Catholic texts", () => {
+  assert.equal(context.nextTranslationFor("drc", "jhn", 1), "crampon");
+  assert.equal(context.nextTranslationFor("crampon", "jhn", 1), "torres");
+  assert.equal(context.nextTranslationFor("torres", "jhn", 1), "drc");
+  assert.equal(context.nextTranslationFor("drc", "jhn", -1), "torres");
+  assert.equal(context.nextTranslationFor("drc", "tob", 1), "crampon");
+  assert.equal(context.nextTranslationFor("drc", "1en", 1), "drc");
 });
 
-test("a book name that ends in a number is the book, not a chapter", () => {
-  assert.deepEqual(plain(context.parseReference("psalm 151", "gen", kjva)), { book: "ps151", chapter: 1, verse: 0, end: 0 });
-  assert.equal(context.parseReference("ps 150", "gen", kjv).book, "psa");
-  assert.equal(context.parseReference("ps 150", "gen", kjv).chapter, 150);
+test("Psalm 150 stays the last psalm", () => {
+  assert.equal(context.parseReference("ps 150", "gen", drc).book, "psa");
+  assert.equal(context.parseReference("ps 150", "gen", drc).chapter, 150);
+  assert.equal(context.parseReference("psalm 151", "gen", drc).chapter, 150);
 });
 
 test("another verse is a different passage, the same for every bar that rolls it", () => {
   const day = "2026-12-09";
-  const today = context.dailyReference(kjv, new Date(2026, 11, 9));
-  const next = context.anotherReference(kjv, day, 0, today);
+  const today = context.dailyReference(drc, new Date(2026, 11, 9));
+  const next = context.anotherReference(drc, day, 0, today);
   assert.ok(next);
   assert.equal(next.roll, 1);
   assert.notDeepEqual([next.book, next.chapter, next.verse], [today.book, today.chapter, today.verse]);
-  assert.deepEqual(plain(context.rolledReference(kjv, day, next.roll)), plain({ book: next.book, chapter: next.chapter, verse: next.verse, end: next.end }));
-  assert.deepEqual(plain(context.rolledReference(kjv, day, 0)), plain(today));
-  const again = context.anotherReference(kjv, day, next.roll, next);
+  assert.deepEqual(plain(context.rolledReference(drc, day, next.roll)), plain({ book: next.book, chapter: next.chapter, verse: next.verse, end: next.end }));
+  assert.deepEqual(plain(context.rolledReference(drc, day, 0)), plain(today));
+  const again = context.anotherReference(drc, day, next.roll, next);
   assert.equal(again.roll, 2);
-  const reading = context.readingAt(kjv, next, day);
+  const reading = context.readingAt(drc, next, day);
   assert.equal(reading.date, day);
   assert.ok(reading.text.length > 20);
-  assert.ok(reading.reference.startsWith(context.chapterLabel(kjv, next.book, next.chapter) + ":" + next.verse));
-  assert.equal(context.readingAt(kjv, { book: "tob", chapter: 1, verse: 1 }, day), null, "a book this translation lacks has no reading");
-  assert.deepEqual(plain(context.dailyReading(kjv, new Date(2026, 11, 9))), plain(context.readingAt(kjv, today, day)));
+  assert.ok(reading.reference.startsWith(context.chapterLabel(drc, next.book, next.chapter) + ":" + next.verse));
+  assert.ok(context.readingAt(drc, { book: "tob", chapter: 1, verse: 1 }, day).text.length > 10);
+  assert.deepEqual(plain(context.dailyReading(drc, new Date(2026, 11, 9))), plain(context.readingAt(drc, today, day)));
 });
 
-// ---- Other languages -----------------------------------------------------
-const world = ["cuvs", "hiirv", "rv1909", "svd", "lsg", "bnirv", "blivre", "synod", "ayt", "urgv", "lut1912"];
-
-test("the eleven other-language translations are registered with their languages", () => {
-  const codes = plain(context.languages()).map((language) => language.code);
-  assert.deepEqual(codes, ["en", "zh", "hi", "es", "ar", "fr", "bn", "pt", "ru", "id", "ur", "de"]);
-  for (const id of world) {
-    const data = load(id);
-    assert.ok(context.translationMeta(id), id);
-    assert.equal(context.translationLanguage(id), data.language, id);
-    assert.equal(context.bookList(data).length, 66, id);
-  }
-  assert.equal(context.translationLanguage("kjv"), "en");
-  assert.equal(context.isRtl("svd"), true);
-  assert.equal(context.isRtl("urgv"), true);
-  assert.equal(context.isRtl("lsg"), false);
-  assert.deepEqual(plain(context.translationsIn("en")).map((t) => t.id).slice(0, 2), ["kjv", "web"]);
-});
-
-test("book names, references and the jump field read in the translation's language", () => {
-  const synod = load("synod"), cuvs = load("cuvs"), svd = load("svd"), lsg = load("lsg");
-  assert.equal(context.bookName(synod, "jhn"), "Евангелие от Иоанна");
-  assert.equal(context.referenceLabel(lsg, "jhn", 3, 16), "Jean 3:16");
-  assert.deepEqual(plain(context.parseReference("Иоанна 3:16", "gen", synod)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
-  assert.deepEqual(plain(context.parseReference("约翰福音 3:16", "gen", cuvs)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
-  // Typed without vowel marks, and only the name inside "Gospel of John".
-  assert.deepEqual(plain(context.parseReference("يوحنا 3:16", "gen", svd)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
-  assert.deepEqual(plain(context.parseReference("jean 3:16", "gen", lsg)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
-  // English names still work in every translation.
-  assert.deepEqual(plain(context.parseReference("john 3:16", "gen", synod)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
-  const rows = plain(context.libraryRows(synod, "Матф")).filter((row) => row.type === "book");
-  assert.equal(rows[0].id, "mat");
-});
-
-test("John 3:16 is whole in every translation and search folds Arabic vowel marks", () => {
-  for (const id of world) {
-    const data = load(id);
+test("French and Spanish names resolve, and English names still do", () => {
+  assert.equal(context.translationLanguage("drc"), "en");
+  assert.equal(context.translationLanguage("crampon"), "fr");
+  assert.equal(context.translationLanguage("torres"), "es");
+  assert.equal(context.isRtl("drc"), false);
+  assert.deepEqual(plain(context.translationsIn("fr")).map((item) => item.id), ["crampon"]);
+  assert.equal(context.bookName(torres, "jhn"), "Juan");
+  assert.equal(context.referenceLabel(torres, "jhn", 3, 16), "Juan 3:16");
+  assert.deepEqual(plain(context.parseReference("juan 3:16", "gen", torres)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  assert.deepEqual(plain(context.parseReference("jean 3:16", "gen", crampon)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  assert.deepEqual(plain(context.parseReference("john 3:16", "gen", crampon)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  assert.deepEqual(plain(context.parseReference("salmo 22:1", "gen", torres)), { book: "psa", chapter: 22, verse: 1, end: 1 });
+  for (const data of [drc, crampon, torres]) {
     const verse = context.verseData(data, "jhn", 3, 16);
-    assert.ok(verse && context.plainText(verse).length > 25, id);
+    assert.ok(verse && context.plainText(verse).length > 25, data.id);
   }
-  const svd = load("svd");
-  const index = context.buildSearchIndex(svd);
-  const hits = plain(context.search(index, "الله", options, 5, svd));
-  assert.ok(hits.length > 0);
-  const lsg = load("lsg");
-  const red = context.chapterItems(lsg, "jhn", 3, options);
-  assert.ok(JSON.stringify(red).includes("Car Dieu a tant aimé le monde"));
+  const french = context.chapterItems(crampon, "jhn", 3, options);
+  assert.ok(JSON.stringify(french).includes("Dieu a tellement aimé le monde"));
 });

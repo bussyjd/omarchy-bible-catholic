@@ -16,8 +16,8 @@ import "Model.js" as Model
 // The same panel is the card and the full-screen reader, at two sizes.
 Panel {
   id: root
-  moduleName: "sero.bible"
-  ipcTarget: "sero.bible"
+  moduleName: "catholic.bible"
+  ipcTarget: "catholic.bible"
   property bool alwaysLoad: false
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -35,7 +35,10 @@ Panel {
   // directory only you can open (0700), files 0600. Older versions wrote them
   // straight into ~/.local/state/omarchy; storageSetup moves them across once.
   readonly property string legacyStateDir: Quickshell.env("HOME") + "/.local/state/omarchy"
-  readonly property string stateDir: legacyStateDir + "/sero.bible"
+  readonly property string stateDir: legacyStateDir + "/catholic.bible"
+  // Upstream sero.bible state is copied, not moved, and then settled onto
+  // Douay-Rheims when it names a translation or a book this edition lacks.
+  readonly property string upstreamStateDir: legacyStateDir + "/sero.bible"
   // The state files are read only after storageSetup has made the directory
   // private and moved any old files in, so nothing reads or writes too early.
   property bool storageReady: false
@@ -45,7 +48,7 @@ Panel {
   // monitor) shows the same one instead of drawing its own.
   readonly property string dailyPath: stateDir + "/bible-daily.json"
   // Verse cards are written here before they go to the clipboard.
-  readonly property string shareDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-bible"
+  readonly property string shareDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-catholic-bible"
 
   // ---- Where the reader is, and what is remembered ----------------------
   property var store: defaultState()
@@ -59,7 +62,7 @@ Panel {
   property var activity: defaultActivity()
   property bool activityLoaded: false
   property var statsView: ({})
-  property string translationId: "kjv"
+  property string translationId: "drc"
   property var translation: null
   property string loadingId: ""
   property bool loading: false
@@ -93,7 +96,7 @@ Panel {
   function defaultState() {
     return {
       version: 2,
-      translation: "kjv",
+      translation: "drc",
       last: { book: "jhn", chapter: 3, verse: 0 },
       highlights: {},
       bookmarks: {},
@@ -180,14 +183,11 @@ Panel {
   }
 
   function applyState(raw) {
-    var saved = Model.migrateState(raw);
+    var saved = Model.settleState(raw);
     var next = defaultState();
     if (saved && typeof saved === "object") {
-      next.translation = Model.translationMeta(saved.translation) ? saved.translation : next.translation;
-      var last = saved.last || {};
-      if (Model.canonBook(String(last.book))) {
-        next.last = { book: String(last.book), chapter: parseInt(last.chapter, 10) || 1, verse: parseInt(last.verse, 10) || 0 };
-      }
+      next.translation = saved.translation || next.translation;
+      next.last = saved.last || next.last;
       next.highlights = saved.highlights || {};
       next.bookmarks = saved.bookmarks || {};
       next.notes = saved.notes || {};
@@ -202,9 +202,6 @@ Panel {
           next.recent.push({ book: String(place.book), chapter: parseInt(place.chapter, 10) || 1, verse: parseInt(place.verse, 10) || 0 });
       }
     }
-    // A book only a wider canon prints needs a translation that carries it.
-    if (!Model.translationCarries(next.translation, next.last.book))
-      next.translation = Model.translationFor(next.translation, next.last.book);
     root.store = next;
     root.translationId = next.translation;
     root.book = next.last.book;
@@ -272,7 +269,7 @@ Panel {
   }
 
   function applyActivity(raw) {
-    var saved = Model.migrateActivity(raw);
+    var saved = Model.settleActivity(raw);
     var next = defaultActivity();
     if (saved && typeof saved === "object") {
       next.days = saved.days && typeof saved.days === "object" ? saved.days : {};
@@ -746,7 +743,7 @@ Panel {
   function applyDailyFile() {
     var raw = null;
     try { raw = JSON.parse(dailyFile.text()); } catch (e) { raw = null; }
-    var next = Model.migrateDaily(raw);
+    var next = Model.settleDaily(raw);
     next.roll = raw && typeof raw === "object" ? (parseInt(raw.roll, 10) || 0) : 0;
     if (!Model.canonBook(next.book)) next = { date: "", book: "", chapter: 0, verse: 0, roll: 0 };
     root.daily = next;
@@ -1012,17 +1009,18 @@ Panel {
   Process {
     id: storageSetup
     command: ["sh", "-c",
-      'umask 077; old="$1"; new="$2"; share="$3"; ' +
+      'umask 077; old="$1"; new="$2"; share="$3"; upstream="$4"; ' +
       'mkdir -p "$new" "$share" || exit 1; ' +
       'chmod 700 "$new" "$share" || exit 1; ' +
       'for f in bible.json bible-activity.json bible-daily.json; do ' +
+      '  if [ ! -e "$new/$f" ] && [ -f "$upstream/$f" ]; then cp "$upstream/$f" "$new/$f" || exit 1; fi; ' +
       '  if [ -f "$old/$f" ] && [ ! -e "$new/$f" ]; then ' +
-      '    mv "$old/$f" "$new/$f" || [ -e "$new/$f" ] || exit 1; ' +
+      '    cp "$old/$f" "$new/$f" || exit 1; ' +
       '  fi; ' +
       '  if [ -f "$new/$f" ]; then chmod 600 "$new/$f" || exit 1; fi; ' +
       'done; ' +
       'find "$share" -maxdepth 1 -type f -exec chmod 600 {} + || exit 1',
-      "sh", root.legacyStateDir, root.stateDir, root.shareDir]
+      "sh", root.legacyStateDir, root.stateDir, root.shareDir, root.upstreamStateDir]
     onExited: function(code) {
       if (code === 0) root.storageReady = true;
       else root.say("Bible: could not make its storage private; notes are not loaded");

@@ -10,14 +10,16 @@
 //   span = [start, end, style]
 // A book id is stable across translations, so a highlight or a bookmark is
 // written as "<id>:<chapter>:<verse>" and survives a translation switch. The
-// chapter list is positional, so a book whose first chapter is not 1 (the
-// KJV's Rest of Esther starts at chapter 10) records that in firstChapter.
+// chapter list is positional. A book whose first chapter is not 1 records
+// that in firstChapter. Greek Esther and Greek Daniel stay inside Esther and Daniel.
 // Offsets are QML string indices (the build scripts convert USFM offsets).
 
 // ---- Canon -------------------------------------------------------------
-// Every book any bundled tradition reads, in the order a full Bible prints
-// them: the Protestant Old Testament, the deuterocanon, the New Testament,
-// then the pseudepigrapha. `group` drives the library's sections.
+// The 73-book Catholic canon, in Catholic order. Deuterocanonical books sit
+// where a Catholic Bible prints them: Tobit, Judith, Esther and the
+// Maccabees among the historical books; Wisdom and Sirach among the wisdom
+// books; Baruch (with the Letter of Jeremiah as chapter 6) among the
+// prophets. `group` drives the library's sections.
 var CANON = [
   { id: "gen", name: "Genesis", abbr: "Gen", chapters: 50, group: "Law", aliases: ["gen", "ge", "gn"] },
   { id: "exo", name: "Exodus", abbr: "Exod", chapters: 40, group: "Law", aliases: ["ex", "exo", "exod", "exd"] },
@@ -34,18 +36,25 @@ var CANON = [
   { id: "1ch", name: "1 Chronicles", abbr: "1 Chr", chapters: 29, group: "History", aliases: ["1chr", "1ch", "1chron", "1chro"] },
   { id: "2ch", name: "2 Chronicles", abbr: "2 Chr", chapters: 36, group: "History", aliases: ["2chr", "2ch", "2chron", "2chro"] },
   { id: "ezr", name: "Ezra", abbr: "Ezra", chapters: 10, group: "History", aliases: ["ezra", "ezr", "ez"] },
-  { id: "neh", name: "Nehemiah", abbr: "Neh", chapters: 13, group: "History", aliases: ["neh", "ne"] },
-  { id: "est", name: "Esther", abbr: "Esth", chapters: 10, group: "History", aliases: ["esth", "est", "es"] },
+  { id: "neh", name: "Nehemiah", abbr: "Neh", chapters: 13, group: "History", aliases: ["neh", "ne", "nehemias"] },
+  { id: "tob", name: "Tobit", abbr: "Tob", chapters: 14, group: "History", aliases: ["tobit", "tob", "tobias", "tobie"] },
+  { id: "jdt", name: "Judith", abbr: "Jdt", chapters: 16, group: "History", aliases: ["judith", "jdt", "judit"] },
+  { id: "est", name: "Esther", abbr: "Esth", chapters: 16, group: "History", aliases: ["esth", "est", "es", "ester"] },
+  { id: "1ma", name: "1 Maccabees", abbr: "1 Ma", chapters: 16, group: "History", aliases: ["1maccabees", "1ma", "1macc", "maccabees1", "1macabeos", "1maccabees"] },
+  { id: "2ma", name: "2 Maccabees", abbr: "2 Ma", chapters: 15, group: "History", aliases: ["2maccabees", "2ma", "2macc", "maccabees2", "2macabeos"] },
   { id: "job", name: "Job", abbr: "Job", chapters: 42, group: "Wisdom", aliases: ["job", "jb"] },
-  { id: "psa", name: "Psalms", abbr: "Ps", chapters: 150, group: "Wisdom", aliases: ["ps", "psa", "psalm", "pss", "psm", "pslm"] },
-  { id: "pro", name: "Proverbs", abbr: "Prov", chapters: 31, group: "Wisdom", aliases: ["prov", "pro", "prv", "pr"] },
-  { id: "ecc", name: "Ecclesiastes", abbr: "Eccl", chapters: 12, group: "Wisdom", aliases: ["eccl", "ecc", "ec", "eccles", "qoh", "qoheleth"] },
-  { id: "sng", name: "Song of Solomon", abbr: "Song", chapters: 8, group: "Wisdom", aliases: ["song", "sng", "sos", "so", "songofsongs", "canticles", "cant"] },
-  { id: "isa", name: "Isaiah", abbr: "Isa", chapters: 66, group: "Major prophets", aliases: ["isa", "is"] },
-  { id: "jer", name: "Jeremiah", abbr: "Jer", chapters: 52, group: "Major prophets", aliases: ["jer", "je", "jr"] },
-  { id: "lam", name: "Lamentations", abbr: "Lam", chapters: 5, group: "Major prophets", aliases: ["lam", "la"] },
-  { id: "ezk", name: "Ezekiel", abbr: "Ezek", chapters: 48, group: "Major prophets", aliases: ["ezek", "eze", "ezk"] },
-  { id: "dan", name: "Daniel", abbr: "Dan", chapters: 12, group: "Major prophets", aliases: ["dan", "da", "dn"] },
+  { id: "psa", name: "Psalms", abbr: "Ps", chapters: 150, group: "Wisdom", aliases: ["ps", "psa", "psalm", "pss", "psm", "pslm", "salmo", "salmos", "psaume", "psaumes"] },
+  { id: "pro", name: "Proverbs", abbr: "Prov", chapters: 31, group: "Wisdom", aliases: ["prov", "pro", "prv", "pr", "proverbios", "proverbes"] },
+  { id: "ecc", name: "Ecclesiastes", abbr: "Eccl", chapters: 12, group: "Wisdom", aliases: ["eccl", "ecc", "ec", "eccles", "qoh", "qoheleth", "eclesiastes", "ecclesiaste"] },
+  { id: "sng", name: "Song of Solomon", abbr: "Song", chapters: 8, group: "Wisdom", aliases: ["song", "sng", "sos", "so", "songofsongs", "canticles", "cant", "cantar", "cantique"] },
+  { id: "wis", name: "Wisdom", abbr: "Wis", chapters: 19, group: "Wisdom", aliases: ["wisdom", "wisdomofsolomon", "wis", "sabiduria", "sagesse"] },
+  { id: "sir", name: "Sirach", abbr: "Sir", chapters: 51, group: "Wisdom", aliases: ["sirach", "ecclesiasticus", "ecclus", "ben-sira", "ben-sirach", "eclesiastico", "siracide"] },
+  { id: "isa", name: "Isaiah", abbr: "Isa", chapters: 66, group: "Major prophets", aliases: ["isa", "is", "isaias", "isaie"] },
+  { id: "jer", name: "Jeremiah", abbr: "Jer", chapters: 52, group: "Major prophets", aliases: ["jer", "je", "jr", "jeremias", "jeremie"] },
+  { id: "lam", name: "Lamentations", abbr: "Lam", chapters: 5, group: "Major prophets", aliases: ["lam", "la", "lamentaciones"] },
+  { id: "bar", name: "Baruch", abbr: "Bar", chapters: 6, group: "Major prophets", aliases: ["baruch", "bar", "baruc"] },
+  { id: "ezk", name: "Ezekiel", abbr: "Ezek", chapters: 48, group: "Major prophets", aliases: ["ezek", "eze", "ezk", "ezequiel"] },
+  { id: "dan", name: "Daniel", abbr: "Dan", chapters: 14, group: "Major prophets", aliases: ["dan", "da", "dn"] },
   { id: "hos", name: "Hosea", abbr: "Hos", chapters: 14, group: "Minor prophets", aliases: ["hos", "ho"] },
   { id: "jol", name: "Joel", abbr: "Joel", chapters: 3, group: "Minor prophets", aliases: ["joel", "jl", "jol"] },
   { id: "amo", name: "Amos", abbr: "Amos", chapters: 9, group: "Minor prophets", aliases: ["amos", "am", "amo"] },
@@ -57,31 +66,12 @@ var CANON = [
   { id: "zep", name: "Zephaniah", abbr: "Zeph", chapters: 3, group: "Minor prophets", aliases: ["zeph", "zep", "zp"] },
   { id: "hag", name: "Haggai", abbr: "Hag", chapters: 2, group: "Minor prophets", aliases: ["hag", "hg"] },
   { id: "zec", name: "Zechariah", abbr: "Zech", chapters: 14, group: "Minor prophets", aliases: ["zech", "zec", "zc"] },
-  { id: "mal", name: "Malachi", abbr: "Mal", chapters: 4, group: "Minor prophets", aliases: ["mal", "ml"] },
+  { id: "mal", name: "Malachi", abbr: "Mal", chapters: 4, group: "Minor prophets", aliases: ["mal", "ml", "malaquias"] },
 
-  { id: "1es", name: "1 Esdras", abbr: "1 Es", chapters: 9, group: "Deuterocanon", aliases: ["1esdras", "1es", "esdras1", "thirdesdras", "3ezra"] },
-  { id: "2es", name: "2 Esdras", abbr: "2 Es", chapters: 16, group: "Deuterocanon", aliases: ["2esdras", "2es", "esdras2", "fourthezra", "4ezra"] },
-  { id: "tob", name: "Tobit", abbr: "Tob", chapters: 14, group: "Deuterocanon", aliases: ["tobit", "tob", "tobias"] },
-  { id: "jdt", name: "Judith", abbr: "Jdt", chapters: 16, group: "Deuterocanon", aliases: ["judith", "jdt"] },
-  { id: "estg", name: "The Rest of Esther", abbr: "Rest Esth", chapters: 7, first: 10, group: "Deuterocanon", aliases: ["restofesther", "greekesther", "additionstoesther", "esthergreek", "estg"] },
-  { id: "wis", name: "Wisdom of Solomon", abbr: "Wis", chapters: 19, group: "Deuterocanon", aliases: ["wisdom", "wisdomofsolomon", "wis"] },
-  { id: "sir", name: "Sirach", abbr: "Sir", chapters: 51, group: "Deuterocanon", aliases: ["sirach", "ecclesiasticus", "ecclus", "ben-sira", "ben-sirach"] },
-  { id: "bar", name: "Baruch", abbr: "Bar", chapters: 6, group: "Deuterocanon", aliases: ["baruch", "bar"] },
-  { id: "lje", name: "Letter of Jeremiah", abbr: "Lje", chapters: 1, group: "Deuterocanon", aliases: ["letterofjeremiah", "epistleofjeremiah", "jeremiahsletter", "lje"] },
-  { id: "s3y", name: "Song of the Three", abbr: "S3Y", chapters: 1, group: "Deuterocanon", aliases: ["songofthree", "songofthethree", "songofthreechildren", "prayerofazariah", "azariah", "s3y"] },
-  { id: "sus", name: "Susanna", abbr: "Sus", chapters: 1, group: "Deuterocanon", aliases: ["susanna", "sus"] },
-  { id: "bel", name: "Bel and the Dragon", abbr: "Bel", chapters: 1, group: "Deuterocanon", aliases: ["belandthedragon", "bel", "dragon"] },
-  { id: "man", name: "Prayer of Manasseh", abbr: "Man", chapters: 1, group: "Deuterocanon", aliases: ["prayerofmanasseh", "manasseh", "man"] },
-  { id: "1ma", name: "1 Maccabees", abbr: "1 Ma", chapters: 16, group: "Deuterocanon", aliases: ["1maccabees", "1ma", "1macc", "maccabees1"] },
-  { id: "2ma", name: "2 Maccabees", abbr: "2 Ma", chapters: 15, group: "Deuterocanon", aliases: ["2maccabees", "2ma", "2macc", "maccabees2"] },
-  { id: "3ma", name: "3 Maccabees", abbr: "3 Ma", chapters: 7, group: "Deuterocanon", aliases: ["3maccabees", "3ma", "3macc", "maccabees3"] },
-  { id: "4ma", name: "4 Maccabees", abbr: "4 Ma", chapters: 18, group: "Deuterocanon", aliases: ["4maccabees", "4ma", "4macc", "maccabees4"] },
-  { id: "ps151", name: "Psalm 151", abbr: "Ps 151", chapters: 1, group: "Deuterocanon", aliases: ["psalm151", "ps151", "psa151"] },
-
-  { id: "mat", name: "Matthew", abbr: "Matt", chapters: 28, group: "Gospels", aliases: ["matt", "mat", "mt"] },
+  { id: "mat", name: "Matthew", abbr: "Matt", chapters: 28, group: "Gospels", aliases: ["matt", "mat", "mt", "mateo", "matthieu"] },
   { id: "mrk", name: "Mark", abbr: "Mark", chapters: 16, group: "Gospels", aliases: ["mark", "mrk", "mk", "mr", "mar"] },
   { id: "luk", name: "Luke", abbr: "Luke", chapters: 24, group: "Gospels", aliases: ["luke", "luk", "lk", "lu"] },
-  { id: "jhn", name: "John", abbr: "John", chapters: 21, group: "Gospels", aliases: ["john", "jhn", "jn", "joh", "jo"] },
+  { id: "jhn", name: "John", abbr: "John", chapters: 21, group: "Gospels", aliases: ["john", "jhn", "jn", "joh", "jo", "juan", "jean"] },
   { id: "act", name: "Acts", abbr: "Acts", chapters: 28, group: "Gospels", aliases: ["acts", "act", "ac"] },
   { id: "rom", name: "Romans", abbr: "Rom", chapters: 16, group: "Letters", aliases: ["rom", "ro", "rm"] },
   { id: "1co", name: "1 Corinthians", abbr: "1 Cor", chapters: 16, group: "Letters", aliases: ["1cor", "1co", "1corinthians"] },
@@ -104,86 +94,45 @@ var CANON = [
   { id: "2jn", name: "2 John", abbr: "2 John", chapters: 1, group: "Letters", aliases: ["2john", "2jn", "2jhn", "2j", "2jo"] },
   { id: "3jn", name: "3 John", abbr: "3 John", chapters: 1, group: "Letters", aliases: ["3john", "3jn", "3jhn", "3j", "3jo"] },
   { id: "jud", name: "Jude", abbr: "Jude", chapters: 1, group: "Letters", aliases: ["jude", "jud", "jd"] },
-  { id: "rev", name: "Revelation", abbr: "Rev", chapters: 22, group: "Apocalypse", aliases: ["rev", "re", "rv", "revelations", "apocalypse", "apoc"] },
-
-  { id: "1en", name: "1 Enoch", abbr: "1 En", chapters: 108, group: "Pseudepigrapha", aliases: ["1enoch", "1en", "enoch", "ethiopicenoch"] },
-  { id: "jub", name: "Jubilees", abbr: "Jub", chapters: 50, group: "Pseudepigrapha", aliases: ["jubilees", "jub", "littlegenesis", "leptogenesis"] },
-
-  { id: "gth", name: "Gospel of Thomas", abbr: "Thom", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofthomas", "thomas", "gth", "gthomas"] },
-  { id: "gmary", name: "Gospel of Mary", abbr: "Mary", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofmary", "mary", "gmary", "marymagdalene"] },
-  { id: "gtruth", name: "Gospel of Truth", abbr: "Truth", chapters: 1, group: "Gnostic Gospels", aliases: ["gospeloftruth", "truth", "gtruth"] },
-  { id: "apocjn", name: "Apocryphon of John", abbr: "Ap. John", chapters: 1, group: "Gnostic Gospels", aliases: ["apocryphonofjohn", "apocryphon", "secretbookofjohn", "secretwritingofjohn", "apocjn", "apjohn"] },
-  { id: "gphil", name: "Gospel of Philip", abbr: "G.Phil", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofphilip", "gphilip", "gphil", "philipp"] },
-  { id: "gjudas", name: "Gospel of Judas", abbr: "Judas", chapters: 1, group: "Gnostic Gospels", aliases: ["gospelofjudas", "gjudas", "judasiscariot"] },
-  { id: "hyparch", name: "Hypostasis of the Archons", abbr: "Hyp. Arch.", chapters: 1, group: "Gnostic Gospels", aliases: ["hypostasisofthearchons", "hypostasis", "hyparch", "realityoftherulers", "substanceofthearchons"] },
-  { id: "origin", name: "On the Origin of the World", abbr: "Origin", chapters: 1, group: "Gnostic Gospels", aliases: ["ontheoriginoftheworld", "originoftheworld", "origin"] },
-  { id: "thunder", name: "The Thunder, Perfect Mind", abbr: "Thunder", chapters: 1, group: "Gnostic Gospels", aliases: ["thunderperfectmind", "thunder", "perfectmind"] },
-  { id: "dialsav", name: "Dialogue of the Savior", abbr: "Dialogue", chapters: 1, group: "Gnostic Gospels", aliases: ["dialogueofthesavior", "dialogue", "dialsav"] },
-  { id: "gemypt", name: "Gospel of the Egyptians", abbr: "Egyptians", chapters: 1, group: "Gnostic Gospels", aliases: ["gospeloftheegyptians", "egyptians", "gemypt", "holybook", "sacredbook", "sacredbookofthegreatunseenspirit"] }
+  { id: "rev", name: "Revelation", abbr: "Rev", chapters: 22, group: "Apocalypse", aliases: ["rev", "re", "rv", "revelations", "apocalypse", "apoc", "apocalipsis"] }
 ];
 
 // Group order for a library. A translation only shows the groups it carries.
 var GROUPS = [
   { id: "ot", title: "Old Testament", match: ["Law", "History", "Wisdom", "Major prophets", "Minor prophets"] },
-  { id: "deutero", title: "Deuterocanon", match: ["Deuterocanon"] },
-  { id: "nt", title: "New Testament", match: ["Gospels", "Letters", "Apocalypse"] },
-  { id: "pseudo", title: "Pseudepigrapha", match: ["Pseudepigrapha"] },
-  { id: "gnostic", title: "Gnostic Gospels", match: ["Gnostic Gospels"] }
+  { id: "nt", title: "New Testament", match: ["Gospels", "Letters", "Apocalypse"] }
 ];
 
-// The first 66 ids, in the order schema-1 state files numbered books. Saved
-// highlights and reading history are rewritten from this order.
-var LEGACY_IDS = [];
-(function() {
-  for (var i = 0; i < CANON.length; i++) {
-    if (CANON[i].group !== "Deuterocanon" && CANON[i].group !== "Pseudepigrapha" &&
-        CANON[i].group !== "Gnostic Gospels")
-      LEGACY_IDS.push(CANON[i].id);
-  }
-})();
+// The 66 ids schema-1 state files numbered, in Protestant order. Upstream
+// highlights and reading history are rewritten from this order, which is not
+// the Catholic book order above.
+var LEGACY_IDS = [
+  "gen", "exo", "lev", "num", "deu", "jos", "jdg", "rut", "1sa", "2sa",
+  "1ki", "2ki", "1ch", "2ch", "ezr", "neh", "est", "job", "psa", "pro",
+  "ecc", "sng", "isa", "jer", "lam", "ezk", "dan", "hos", "jol", "amo",
+  "oba", "jon", "mic", "nam", "hab", "zep", "hag", "zec", "mal",
+  "mat", "mrk", "luk", "jhn", "act", "rom", "1co", "2co", "gal", "eph",
+  "php", "col", "1th", "2th", "1ti", "2ti", "tit", "phm", "heb", "jas",
+  "1pe", "2pe", "1jn", "2jn", "3jn", "jud", "rev"
+];
+
+var DEFAULT_TRANSLATION = "drc";
+var DEFAULT_PLACE = { book: "jhn", chapter: 3, verse: 0 };
 
 var TRANSLATIONS = [
-  { id: "kjv", abbrev: "KJV", name: "King James Version", short: "seven public-domain translations" },
-  { id: "web", abbrev: "WEB", name: "World English Bible" },
-  { id: "bsb", abbrev: "BSB", name: "Berean Standard Bible" },
-  { id: "asv", abbrev: "ASV", name: "American Standard Version" },
-  { id: "ylt", abbrev: "YLT", name: "Young's Literal Translation" },
-  { id: "dby", abbrev: "DBY", name: "Darby Translation" },
-  { id: "wbs", abbrev: "WBS", name: "Webster Bible" },
-  // The most-read languages after English, each in a public-domain or openly
-  // licensed edition (see LICENSES.md). `language` is a BCP 47 code; `rtl`
-  // marks the scripts that read right to left.
-  { id: "cuvs", abbrev: "CUV", name: "和合本（简体）", english: "Chinese Union Version (Simplified)", language: "zh" },
-  { id: "hiirv", abbrev: "IRV-HI", name: "इंडियन रिवाइज्ड वर्जन", english: "Indian Revised Version (Hindi)", language: "hi" },
-  { id: "rv1909", abbrev: "RV1909", name: "Reina-Valera 1909", english: "Reina-Valera 1909", language: "es" },
-  { id: "svd", abbrev: "SVD", name: "ترجمة فان دايك", english: "Smith & Van Dyck", language: "ar", rtl: true },
-  { id: "lsg", abbrev: "LSG", name: "Louis Segond 1910", english: "Louis Segond 1910", language: "fr" },
-  { id: "bnirv", abbrev: "IRV-BN", name: "ইন্ডিয়ান রিভাইজড ভার্সন", english: "Indian Revised Version (Bengali)", language: "bn" },
-  { id: "blivre", abbrev: "BLIVRE", name: "Bíblia Livre", english: "Bíblia Livre", language: "pt" },
-  { id: "synod", abbrev: "SYNOD", name: "Синодальный перевод", english: "Russian Synodal", language: "ru" },
-  { id: "ayt", abbrev: "AYT", name: "Alkitab Yang Terbuka", english: "Alkitab Yang Terbuka", language: "id" },
-  { id: "urgv", abbrev: "UGV", name: "اردو جیو ورژن", english: "Urdu Geo Version", language: "ur", rtl: true },
-  { id: "lut1912", abbrev: "LUT1912", name: "Lutherbibel 1912", english: "Luther Bible 1912", language: "de" },
-  { id: "kjva", abbrev: "KJVA", name: "King James Version + Apocrypha", extended: true },
-  { id: "apocrypha", abbrev: "APOC", name: "Apocrypha & Pseudepigrapha", extended: true },
-  { id: "gnostic", abbrev: "GNOS", name: "Gnostic Gospels", extended: true }
+  // `psalms: "vulgate"` keeps the source's LXX/Vulgate psalm numbers and only
+  // adds the Hebrew number in the label. Crampon's Catholic2 text uses the
+  // Hebrew numbering, so it has no marker.
+  { id: "drc", abbrev: "DRC", name: "Douay-Rheims", english: "Douay-Rheims Challoner", language: "en", psalms: "vulgate" },
+  { id: "crampon", abbrev: "CRAMPON", name: "Bible Crampon 1923", english: "Bible Crampon 1923", language: "fr" },
+  { id: "torres", abbrev: "TORRES", name: "Torres Amat", english: "Torres Amat 1884", language: "es", psalms: "vulgate" }
 ];
 
-// Languages in the order the menu offers them: English, then by number of
-// speakers. `name` is in English, `native` in the language itself.
+// The language list, in menu order. `name` is in English, `native` in the language itself.
 var LANGUAGES = [
   { code: "en", name: "English", native: "English" },
-  { code: "zh", name: "Chinese", native: "中文" },
-  { code: "hi", name: "Hindi", native: "हिन्दी" },
-  { code: "es", name: "Spanish", native: "Español" },
-  { code: "ar", name: "Arabic", native: "العربية", rtl: true },
   { code: "fr", name: "French", native: "Français" },
-  { code: "bn", name: "Bengali", native: "বাংলা" },
-  { code: "pt", name: "Portuguese", native: "Português" },
-  { code: "ru", name: "Russian", native: "Русский" },
-  { code: "id", name: "Indonesian", native: "Bahasa Indonesia" },
-  { code: "ur", name: "Urdu", native: "اردو", rtl: true },
-  { code: "de", name: "German", native: "Deutsch" }
+  { code: "es", name: "Spanish", native: "Español" }
 ];
 
 function translationLanguage(id) {
@@ -316,7 +265,7 @@ function prepare(translation) {
   for (var i = 0; i < raw.length; i++) {
     var entry = raw[i];
     var id = entry[0];
-    var meta = CANON_BY_ID[id] || { id: id, name: entry[1], abbr: entry[2], group: "Deuterocanon" };
+    var meta = CANON_BY_ID[id] || { id: id, name: entry[1], abbr: entry[2], group: "History" };
     var book = {
       id: id,
       index: i,
@@ -374,24 +323,10 @@ function translationFor(translationId, id) {
   return translationId;
 }
 
-// A translation file is only in memory once it has been read. This answers
-// from the small static table below, so navigation can say "open this in KJVA"
-// before KJVA has been loaded.
-var BOOKS_IN = {
-  kjva: ["1es", "2es", "tob", "jdt", "estg", "wis", "sir", "bar", "s3y", "sus", "bel", "man", "1ma", "2ma"],
-  apocrypha: ["3ma", "4ma", "lje", "ps151", "1en", "jub"],
-  gnostic: ["gth", "gmary", "gtruth", "apocjn", "gphil", "gjudas", "hyparch", "origin",
-            "thunder", "dialsav", "gemypt"]
-};
+// Every bundled translation prints the whole Catholic canon, so navigation
+// can answer before the file has been read.
 function hasBookLoaded(translationId, id) {
-  var meta = CANON_BY_ID[id];
-  if (!meta) return false;
-  var core = meta.group !== "Deuterocanon" && meta.group !== "Pseudepigrapha" &&
-    meta.group !== "Gnostic Gospels";
-  if (translationId === "apocrypha") return (BOOKS_IN.apocrypha || []).indexOf(id) >= 0;
-  if (translationId === "gnostic") return (BOOKS_IN.gnostic || []).indexOf(id) >= 0;
-  if (translationId === "kjva") return core || (BOOKS_IN.kjva || []).indexOf(id) >= 0;
-  return core;
+  return !!canonBook(id) && !!translationMeta(translationId);
 }
 
 function translationMeta(id) {
@@ -459,16 +394,37 @@ function bookAbbr(translation, id) {
   return meta ? meta.abbr : "";
 }
 
+// Vulgate/LXX psalm chapter -> the Hebrew number or range it corresponds to.
+// The stored chapter is never changed; this is only for the label.
+function vulgatePsalmHebrew(chapter) {
+  if (chapter >= 1 && chapter <= 8) return String(chapter);
+  if (chapter === 9) return "9–10";
+  if (chapter >= 10 && chapter <= 112) return String(chapter + 1);
+  if (chapter === 113) return "114–115";
+  if (chapter === 114 || chapter === 115) return "116";
+  if (chapter >= 116 && chapter <= 145) return String(chapter + 1);
+  if (chapter === 146 || chapter === 147) return "147";
+  if (chapter >= 148 && chapter <= 150) return String(chapter);
+  return "";
+}
+
+function psalmHebrewNote(translation, chapter) {
+  var meta = translation && translationMeta(translation.id);
+  if (!meta || meta.psalms !== "vulgate") return "";
+  var hebrew = vulgatePsalmHebrew(chapter);
+  return hebrew && hebrew !== String(chapter) ? hebrew : "";
+}
+
 function chapterLabel(translation, id, chapter) {
   var name = bookName(translation, id);
   // One psalm is a "Psalm" in English; another language keeps its own name
-  // for the book.
+  // for the book. Vulgate-numbered editions add the Hebrew number in parentheses.
   var english = !translation || translationLanguage(translation.id) === "en";
   if (id === "psa" && english) name = "Psalm";
-  if (id === "ps151" && english) return "Psalm 151";
-  // A book of one chapter is cited by its name alone: "Jude", "Thomas".
+  // A book of one chapter is cited by its name alone: "Jude".
   if (chapterCount(translation, id) === 1 && chapter === firstChapter(translation, id)) return name;
-  return name + " " + chapter;
+  var note = id === "psa" ? psalmHebrewNote(translation, chapter) : "";
+  return name + " " + chapter + (note ? " (" + note + ")" : "");
 }
 
 function referenceLabel(translation, id, chapter, verse, end) {
@@ -903,6 +859,74 @@ function migrateActivity(saved) {
   return next;
 }
 
+// Upstream state may name a translation or a book this edition does not
+// carry (KJV, 1 Enoch, the Gnostic Gospels). Keep a Catholic book and open
+// it in Douay-Rheims; otherwise open John 3 in Douay-Rheims.
+function keepMarkMap(source) {
+  var out = {};
+  source = source || {};
+  for (var key in source) if (canonBook(String(key).split(":")[0])) out[key] = source[key];
+  return out;
+}
+
+function settleState(saved) {
+  if (!saved || typeof saved !== "object") return saved;
+  var next = migrateState(saved);
+  if (next === saved) next = Object.assign({}, saved);
+  var known = !!translationMeta(next.translation);
+  var last = Object.assign({ book: DEFAULT_PLACE.book, chapter: DEFAULT_PLACE.chapter, verse: DEFAULT_PLACE.verse }, next.last || {});
+  last.book = migrateBookField(last.book);
+  if (!canonBook(String(last.book))) {
+    next.translation = DEFAULT_TRANSLATION;
+    next.last = { book: DEFAULT_PLACE.book, chapter: DEFAULT_PLACE.chapter, verse: DEFAULT_PLACE.verse };
+  } else {
+    next.translation = known ? next.translation : DEFAULT_TRANSLATION;
+    next.last = {
+      book: String(last.book),
+      chapter: parseInt(last.chapter, 10) || 1,
+      verse: parseInt(last.verse, 10) || 0
+    };
+  }
+  next.highlights = keepMarkMap(next.highlights);
+  next.bookmarks = keepMarkMap(next.bookmarks);
+  next.notes = keepMarkMap(next.notes);
+  var recent = Array.isArray(next.recent) ? next.recent : [];
+  next.recent = recent.filter(function(place) { return place && canonBook(String(place.book)); });
+  next.version = 2;
+  return next;
+}
+
+function settleDaily(saved) {
+  var out = migrateDaily(saved);
+  out.roll = saved && typeof saved === "object" ? (parseInt(saved.roll, 10) || 0) : 0;
+  if (out.book && !canonBook(out.book)) {
+    out.book = "";
+    out.chapter = 0;
+    out.verse = 0;
+    out.roll = 0;
+  }
+  return out;
+}
+
+function settleActivity(saved) {
+  var next = migrateActivity(saved);
+  if (!next || typeof next !== "object") return next;
+  function keepKey(key) { return canonBook(String(key).split(":")[0]); }
+  next.seen = (next.seen || []).filter(keepKey);
+  next.books = (next.books || []).filter(function(id) { return !!canonBook(String(id)); });
+  var days = {};
+  var sourceDays = next.days || {};
+  for (var day in sourceDays) {
+    var entry = Object.assign({}, sourceDays[day] || {});
+    var keys = (Array.isArray(entry.k) ? entry.k : []).filter(keepKey);
+    entry.k = keys;
+    entry.c = keys.length;
+    days[day] = entry;
+  }
+  next.days = days;
+  return next;
+}
+
 // ---- Private reading activity -------------------------------------------
 // The activity file is local and contains only dates, chapter references
 // and counts. No verse text, notes, book names or machine identifiers.
@@ -1116,7 +1140,6 @@ function bookContext(id) {
 function canonReference(id, chapter, verse) {
   var meta = CANON_BY_ID[id];
   if (!meta) return "";
-  if (id === "ps151") return "Psalm 151" + (verse > 0 ? " " + verse : "");
   if (meta.chapters === 1) return meta.name + (verse > 0 ? " " + verse : "");
   var label = (id === "psa" ? "Psalm" : meta.name) + " " + chapter;
   return verse > 0 ? label + ":" + verse : label;

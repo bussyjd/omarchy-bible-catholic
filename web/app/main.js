@@ -10,7 +10,7 @@ applyAppearance();
 if (location.hash.length < 3) {
   const last = state.last || {};
   const place = {
-    tid: M.translationMeta(state.translation) ? state.translation : "kjv",
+    tid: M.translationMeta(state.translation) ? state.translation : "drc",
     book: M.canonBook(last.book) ? last.book : "jhn", chapter: last.chapter || 3, verse: 0
   };
   const splash = settings.daily && settings.lastSplash !== M.dateKey(new Date());
