@@ -1,0 +1,120 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import qs.Commons
+
+// Every key the reader answers to, in the order a reader meets them.
+Item {
+  id: keys
+
+  required property Theme theme
+
+  readonly property var groups: [
+    { title: "Pages", rows: [
+      ["Space → l PgDn", "Next page, next chapter"],
+      ["⇧Space ← h PgUp", "Previous page"],
+      ["Home  End", "First and last page"],
+      ["[  ]", "Previous, next chapter"],
+      ["{  }", "Previous, next book"],
+      ["f", "Full screen and back"]
+    ] },
+    { title: "Finding", rows: [
+      ["c", "Library of books"],
+      ["g", "Go to a reference"],
+      ["/", "Search"],
+      ["d", "Verse of the day"],
+      ["⌫", "Back to where you were"],
+      ["t  T", "Next translation · list"]
+    ] },
+    { title: "A verse", rows: [
+      ["j k ↓ ↑", "Next, previous verse"],
+      ["1–6  0", "Highlight · clear it"],
+      ["b", "Bookmark"],
+      ["n", "Write a note"],
+      ["y  ↵", "Copy with its reference"],
+      ["i", "Share as a card"]
+    ] },
+    { title: "The page", rows: [
+      ["+  −", "Larger, smaller text"],
+      ["r", "Words of Christ in red"],
+      ["s", "Reading activity"],
+      ["?", "These keys"],
+      ["Esc", "Back, then close"]
+    ] }
+  ]
+
+  readonly property int column: Math.min(Style.space(430), Math.floor((width - Style.space(96)) / 2))
+
+  Flow {
+    anchors.centerIn: parent
+    width: keys.column * 2 + Style.space(48)
+    spacing: Style.space(48)
+
+    Repeater {
+      model: 2
+
+      Column {
+        id: side
+
+        required property int index
+        width: keys.column
+        spacing: Style.space(18)
+
+        Repeater {
+          model: keys.groups.slice(side.index * 2, side.index * 2 + 2)
+
+          Column {
+            id: group
+
+            required property var modelData
+            width: side.width
+            spacing: Style.space(5)
+
+            Caps {
+              text: group.modelData.title
+              color: keys.theme.strong
+              font.family: keys.theme.ui
+            }
+
+            Rectangle { width: parent.width; height: Math.max(1, Style.spacing.hairline); color: keys.theme.rule }
+
+            Repeater {
+              model: group.modelData.rows
+
+              Item {
+                id: line
+
+                required property var modelData
+                width: group.width
+                height: Style.space(23)
+
+                Text {
+                  width: Style.space(132)
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText
+                  text: line.modelData[0]
+                  color: keys.theme.strong
+                  font.family: keys.theme.ui
+                  font.pixelSize: Style.font.bodySmall
+                  elide: Text.ElideRight
+                }
+
+                Text {
+                  x: Style.space(140)
+                  width: parent.width - x
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText
+                  text: line.modelData[1]
+                  color: keys.theme.soft
+                  font.family: keys.theme.serif
+                  font.pixelSize: Style.font.body
+                  elide: Text.ElideRight
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

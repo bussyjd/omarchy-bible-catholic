@@ -254,3 +254,214 @@ test("schema-2 state is not migrated twice", () => {
   const state = { version: 2, last: { book: "tob", chapter: 1 }, highlights: { "tob:1:1": 1 } };
   assert.equal(context.migrateState(state), state);
 });
+
+test("a chapter flows as the translators' blocks, a run for each verse in one", () => {
+  const flow = context.chapterFlow(kjv, "gen", 1, options);
+  assert.equal(flow.verses, 31);
+  assert.equal(flow.first, 1);
+  assert.ok(flow.blocks.every((block) => block.type === "p"));
+  // Verse 2 has no paragraph mark, so it continues the paragraph verse 1 opened.
+  assert.deepEqual(plain(flow.blocks[0].runs.map((run) => run.verse)), [1, 2]);
+  assert.match(flow.blocks[0].runs[1].html, /<i>was<\/i>/);
+  const numbers = flow.blocks.flatMap((block) => block.runs.filter((run) => run.lead).map((run) => run.verse));
+  assert.deepEqual(plain(numbers), Array.from({ length: 31 }, (_, index) => index + 1));
+});
+
+test("poetry keeps its lines and levels in the flow", () => {
+  const web = load("web");
+  const flow = context.chapterFlow(web, "psa", 23, options);
+  assert.deepEqual(plain(flow.blocks.slice(0, 4).map((block) => block.type + block.level)), ["q1", "q2", "q1", "q2"]);
+  assert.equal(flow.blocks[0].runs[0].html, "The LORD is my shepherd;");
+  assert.equal(flow.blocks[1].runs[0].lead, false, "a second line of a verse carries no number");
+  assert.equal(flow.blocks[1].runs[0].last, true);
+});
+
+test("the flow never changes the text", () => {
+  const flow = context.chapterFlow(apocrypha, "1en", 1, options);
+  const text = flow.blocks.map((block) => block.runs.map((run) => run.html).join(" ")).join(" ");
+  const source = context.chapterVerses(apocrypha, "1en", 1).map((verse) => context.esc(verse[2].trim())).join(" ");
+  assert.equal(text, source);
+});
+
+function flowStyle(extra) {
+  return Object.assign({
+    line: 32, gap: 10, gutter: 46, indent: 22, numberSize: 14, labelSize: 13, digit: 8, dash: 7, pixel: "data:,",
+    number: "#999999", soft: "#aaaaaa", strong: "#ffffff", accent: "#ffcc00",
+    iconFont: "Icons", bookmarkGlyph: "B", noteGlyph: "N", chapterHead: ""
+  }, extra || {});
+}
+
+test("every chapter of every bundled canon sets each verse on a row of its own", () => {
+  for (const translation of [kjv, kjva, apocrypha]) {
+    for (const book of context.bookList(translation)) {
+      for (let number = book.first; number < book.first + book.chapters; number++) {
+        const flow = context.chapterFlow(translation, book.id, number, options);
+        const page = context.flowHtml(flow, flowStyle());
+        const verses = context.chapterVerses(translation, book.id, number);
+        const where = `${translation.id} ${book.id} ${number}`;
+        assert.deepEqual(plain(page.verses), verses.map((verse) => verse[0]), where);
+        assert.equal(page.blocks.filter((block) => block.lead).length, verses.length, where);
+        assert.equal(page.html.split(context.MARK_BLOCK).length - 1, page.blocks.length, where);
+        assert.equal((page.html.match(/<p /g) || []).length, page.blocks.length, where);
+      }
+    }
+  }
+});
+
+test("a verse is a block with its number hung in the gutter", () => {
+  const flow = context.chapterFlow(kjv, "jhn", 3, options);
+  const page = context.flowHtml(flow, flowStyle({ highlights: { 16: "#333311" }, bookmarks: { 16: true }, notes: { 17: true } }));
+  assert.equal(page.blocks.length, 36);
+  assert.ok(page.blocks.every((block) => block.lead && !block.heading));
+  assert.equal(page.blocks[0].margin, 0, "nothing above the first block");
+  assert.ok(page.blocks.slice(1).every((block) => block.margin === 10), "the gap between two verses");
+  assert.equal((page.html.match(/line-height:32px;-qt-line-height-type:fixed;/g) || []).length, 36);
+  // The row starts at the gutter's left edge and the words 46px in: 46 - 9 (the
+  // gap) - 16 (two figures) of padding, the number, and 9 more.
+  assert.match(page.html, /margin-left:46px;text-indent:-46px;[^>]*">⁣<img [^>]*width="21"[^>]*\/><span style="font-size:14px;color:#ffcc00;">16<\/span><img [^>]*width="9"[^>]*\/><span style="background-color:#333311;">/);
+  assert.match(page.html, /<img [^>]*width="29"[^>]*\/><span style="font-size:14px;color:#999999;">3<\/span>/);
+  // A bookmark or a note is a small mark after the verse's last word.
+  assert.match(page.html, /everlasting life\.(<\/font>)?<\/span><span style="font-family:'Icons';[^>]*>&nbsp;&nbsp;B<\/span><\/p>/);
+  assert.match(page.html, /&nbsp;&nbsp;N<\/span><\/p>/);
+  assert.ok(!page.html.includes("<br"), "rows are blocks, not line breaks");
+});
+
+test("poetry lines sit under their verse, indented by level with turnovers further in", () => {
+  const flow = context.chapterFlow(load("web"), "psa", 23, options);
+  const page = context.flowHtml(flow, flowStyle({ chapterHead: "Psalm 23" }));
+  assert.match(page.html, /^<p style="margin:0;margin-left:46px;[^>]*">⁣<span [^>]*>PSALM 23<\/span><\/p>/);
+  assert.deepEqual(plain(page.blocks[0]), { margin: 0, heading: true, verse: 0, lead: false });
+  // "The LORD is my shepherd;" opens verse 1 at level 1: 33px of turnover.
+  assert.match(page.html, /margin-left:79px;text-indent:-79px;[^>]*">⁣<img [^>]*\/><span [^>]*>1<\/span><img [^>]*width="9"[^>]*\/>The LORD is my shepherd;/);
+  // "I shall lack nothing." is its second line, a level further in, with no number.
+  assert.match(page.html, /margin-left:101px;text-indent:-33px;[^>]*">⁣I shall lack nothing\./);
+  const second = page.blocks.findIndex((block) => block.verse === 1 && !block.lead);
+  assert.equal(page.blocks[second].margin, 0, "the lines of a verse are set solid");
+});
+
+test("pages break between verses, and a heading goes over with its verse", () => {
+  const verse = (number, lead = true) => ({ margin: 10, heading: false, verse: number, lead });
+  const heading = { margin: 20, heading: true, verse: 0, lead: false };
+  // Three two-line verses of 32px lines: 64 + 10 + 64 + 10 + 64.
+  let result = context.paginate([verse(1), verse(2), verse(3)], [2, 2, 2], 32, 150);
+  assert.deepEqual(plain(result.tops), [0, 74, 148]);
+  assert.deepEqual(plain(result.pages), [{ top: 0, bottom: 138, first: 0, last: 1 }, { top: 148, bottom: 212, first: 2, last: 2 }]);
+  assert.deepEqual(plain(result.spans), { 1: [0, 0], 2: [1, 1], 3: [2, 2] });
+  // The space above the verse that opens a page stays behind.
+  assert.equal(result.pages[1].top, result.tops[2]);
+
+  // A heading that would end a page is carried to the next with its verse.
+  result = context.paginate([verse(1), heading, verse(2)], [3, 1, 2], 32, 160);
+  assert.deepEqual(plain(result.pages.map((page) => [page.first, page.last])), [[0, 0], [1, 2]]);
+
+  // The lines of one verse stay together, poetry included.
+  result = context.paginate([verse(1), verse(2), verse(2, false), verse(2, false)], [2, 1, 1, 1], 32, 140);
+  assert.deepEqual(plain(result.pages.map((page) => [page.first, page.last])), [[0, 0], [1, 3]]);
+  assert.deepEqual(plain(result.spans[2]), [1, 3]);
+
+  // A book's title takes room on the first page only.
+  result = context.paginate([verse(1), verse(2), verse(3)], [2, 2, 2], 32, 300, 100);
+  assert.deepEqual(plain(result.pages.map((page) => [page.first, page.last])), [[0, 0], [1, 2]]);
+
+  // Only a verse taller than a page is broken, and then between two lines.
+  result = context.paginate([verse(1), verse(2)], [9, 1], 32, 128);
+  assert.deepEqual(plain(result.pages.map((page) => [page.top, page.bottom])), [[0, 128], [128, 256], [256, 330]]);
+  assert.equal(result.pages[2].last, 1, "the next verse follows on the page the long one ends on");
+
+  // A single short verse is one page.
+  result = context.paginate([verse(1)], [1], 32, 500);
+  assert.deepEqual(plain(result.pages), [{ top: 0, bottom: 32, first: 0, last: 0 }]);
+});
+
+test("Psalm 119 pages without splitting a verse", () => {
+  const flow = context.chapterFlow(kjv, "psa", 119, options);
+  const page = context.flowHtml(flow, flowStyle({ chapterHead: "Psalm 119" }));
+  assert.equal(page.verses.length, 176);
+  const counts = page.blocks.map((block) => (block.heading ? 1 : 2));
+  const result = context.paginate(page.blocks, counts, 32, 560, 420);
+  assert.ok(result.pages.length > 10);
+  for (const leaf of result.pages) {
+    assert.ok(leaf.bottom - leaf.top <= 560);
+    assert.ok(!page.blocks[leaf.last].heading, "no page ends on a heading");
+    const next = page.blocks[leaf.last + 1];
+    assert.ok(!next || next.lead || next.heading, "a page ends where a verse does");
+  }
+  assert.equal(result.pages[result.pages.length - 1].last, page.blocks.length - 1);
+});
+
+test("the library lists the whole canon and says which translation opens a book", () => {
+  const rows = context.libraryRows(kjv, "");
+  const groups = rows.filter((row) => row.type === "group");
+  assert.deepEqual(plain(groups.map((row) => [row.title, row.count, row.total])), [
+    ["Old Testament", 39, 39], ["Deuterocanon", 0, 18], ["New Testament", 27, 27], ["Pseudepigrapha", 0, 2],
+  ]);
+  assert.equal(rows.filter((row) => row.type === "book").length, 86);
+  const tobit = rows.find((row) => row.id === "tob");
+  assert.equal(tobit.available, false);
+  assert.equal(tobit.via, "kjva");
+  assert.equal(tobit.viaAbbrev, "KJVA");
+  const enoch = rows.find((row) => row.id === "1en");
+  assert.equal(enoch.viaAbbrev, "APOC");
+  assert.equal(rows.find((row) => row.id === "estg").first, 10);
+  assert.equal(rows.find((row) => row.id === "jhn").available, true);
+  const sections = rows.filter((row) => row.type === "section").map((row) => row.title);
+  assert.deepEqual(plain(sections), ["Law", "History", "Wisdom", "Major prophets", "Minor prophets", "Gospels & Acts", "Letters", "Revelation"]);
+  assert.equal(context.libraryRows(kjva, "").find((row) => row.id === "tob").available, true);
+});
+
+test("the library filter narrows as it is typed and forgives a typo", () => {
+  const ids = (query) => plain(context.libraryRows(kjv, query).filter((row) => row.type === "book").map((row) => row.id));
+  assert.deepEqual(ids("tob"), ["tob"]);
+  assert.deepEqual(ids("cor"), ["1co", "2co"]);
+  assert.deepEqual(ids("1co13"), ["1co"]);
+  assert.deepEqual(ids("revalation 21"), ["rev"]);
+  assert.deepEqual(ids("psalm 151"), ["ps151"]);
+  const john = context.libraryRows(kjv, "jn 3:16").filter((row) => row.type === "book");
+  assert.equal(john.slice().sort((a, b) => b.rank - a.rank)[0].id, "jhn");
+  assert.deepEqual(ids("zzzzzz"), []);
+  assert.ok(context.libraryRows(kjv, "mac").every((row) => row.type !== "section"), "no section labels while filtering");
+});
+
+test("a book says where it sits in the canon", () => {
+  assert.equal(context.bookContext("gen").label, "Old Testament · Law");
+  assert.equal(context.bookContext("tob").label, "Deuterocanon");
+  assert.equal(context.bookContext("act").label, "New Testament · Gospels & Acts");
+  assert.equal(context.bookContext("1en").label, "Pseudepigrapha");
+  assert.equal(context.canonReference("psa", 23, 4), "Psalm 23:4");
+  assert.equal(context.canonReference("tob", 6, 0), "Tobit 6");
+  assert.equal(context.firstChapter(kjv, "estg"), 10, "known even where the book is not carried");
+});
+
+test("cycling translations skips the ones that do not print the book", () => {
+  assert.equal(context.nextTranslationFor("kjv", "jhn", 1), "web");
+  assert.equal(context.nextTranslationFor("kjva", "jhn", 1), "kjv", "APOC has no John");
+  assert.equal(context.nextTranslationFor("kjv", "jhn", -1), "kjva");
+  assert.equal(context.nextTranslationFor("kjv", "tob", 1), "kjva");
+  assert.equal(context.nextTranslationFor("kjva", "tob", 1), "kjva", "only one translation carries Tobit");
+  assert.equal(context.nextTranslationFor("kjva", "1en", 1), "apocrypha");
+});
+
+test("a book name that ends in a number is the book, not a chapter", () => {
+  assert.deepEqual(plain(context.parseReference("psalm 151", "gen", kjva)), { book: "ps151", chapter: 1, verse: 0, end: 0 });
+  assert.equal(context.parseReference("ps 150", "gen", kjv).book, "psa");
+  assert.equal(context.parseReference("ps 150", "gen", kjv).chapter, 150);
+});
+
+test("another verse is a different passage, the same for every bar that rolls it", () => {
+  const day = "2026-12-09";
+  const today = context.dailyReference(kjv, new Date(2026, 11, 9));
+  const next = context.anotherReference(kjv, day, 0, today);
+  assert.ok(next);
+  assert.equal(next.roll, 1);
+  assert.notDeepEqual([next.book, next.chapter, next.verse], [today.book, today.chapter, today.verse]);
+  assert.deepEqual(plain(context.rolledReference(kjv, day, next.roll)), plain({ book: next.book, chapter: next.chapter, verse: next.verse, end: next.end }));
+  assert.deepEqual(plain(context.rolledReference(kjv, day, 0)), plain(today));
+  const again = context.anotherReference(kjv, day, next.roll, next);
+  assert.equal(again.roll, 2);
+  const reading = context.readingAt(kjv, next, day);
+  assert.equal(reading.date, day);
+  assert.ok(reading.text.length > 20);
+  assert.ok(reading.reference.startsWith(context.chapterLabel(kjv, next.book, next.chapter) + ":" + next.verse));
+  assert.equal(context.readingAt(kjv, { book: "tob", chapter: 1, verse: 1 }, day), null, "a book this translation lacks has no reading");
+  assert.deepEqual(plain(context.dailyReading(kjv, new Date(2026, 11, 9))), plain(context.readingAt(kjv, today, day)));
+});

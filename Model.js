@@ -63,7 +63,7 @@ var CANON = [
   { id: "2es", name: "2 Esdras", abbr: "2 Es", chapters: 16, group: "Deuterocanon", aliases: ["2esdras", "2es", "esdras2", "fourthezra", "4ezra"] },
   { id: "tob", name: "Tobit", abbr: "Tob", chapters: 14, group: "Deuterocanon", aliases: ["tobit", "tob", "tobias"] },
   { id: "jdt", name: "Judith", abbr: "Jdt", chapters: 16, group: "Deuterocanon", aliases: ["judith", "jdt"] },
-  { id: "estg", name: "The Rest of Esther", abbr: "Rest Esth", chapters: 7, group: "Deuterocanon", aliases: ["restofesther", "greekesther", "additionstoesther", "esthergreek", "estg"] },
+  { id: "estg", name: "The Rest of Esther", abbr: "Rest Esth", chapters: 7, first: 10, group: "Deuterocanon", aliases: ["restofesther", "greekesther", "additionstoesther", "esthergreek", "estg"] },
   { id: "wis", name: "Wisdom of Solomon", abbr: "Wis", chapters: 19, group: "Deuterocanon", aliases: ["wisdom", "wisdomofsolomon", "wis"] },
   { id: "sir", name: "Sirach", abbr: "Sir", chapters: 51, group: "Deuterocanon", aliases: ["sirach", "ecclesiasticus", "ecclus", "ben-sira", "ben-sirach"] },
   { id: "bar", name: "Baruch", abbr: "Bar", chapters: 6, group: "Deuterocanon", aliases: ["baruch", "bar"] },
@@ -196,6 +196,17 @@ function findBook(token, translation) {
   return bestDistance <= 2 ? best : "";
 }
 
+// Only an exact name, abbreviation or alias; no typo forgiveness.
+function exactBook(token) {
+  var normalized = normalizeQueryBook(token);
+  if (!normalized) return "";
+  for (var i = 0; i < CANON.length; i++) {
+    var names = [CANON[i].name, CANON[i].abbr, CANON[i].id].concat(CANON[i].aliases || []);
+    for (var n = 0; n < names.length; n++) if (normalizeQueryBook(names[n]) === normalized) return CANON[i].id;
+  }
+  return "";
+}
+
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 
 // ---- Per-translation book table ---------------------------------------
@@ -253,7 +264,9 @@ function chapterCount(translation, id) {
 
 function firstChapter(translation, id) {
   var book = bookEntry(translation, id);
-  return book ? book.first : 1;
+  if (book) return book.first;
+  var meta = CANON_BY_ID[id];
+  return meta && meta.first ? meta.first : 1;
 }
 
 // Translation whose book list contains `id`, preferring the current one, then
@@ -676,6 +689,9 @@ function parseReference(input, currentBook, translation) {
     };
   }
 
+  var named = exactBook(text);
+  if (named && /\d$/.test(text)) return { book: named, chapter: firstChapter(translation, named), verse: 0, end: 0 };
+
   var match = text.match(/^((?:[1-4]\s*)?[a-z][a-z -]*?)\s*(\d+)?(?::\s*(\d+)(?:\s*-\s*(\d+))?)?$/);
   if (!match) return null;
   var book = findBook(match[1], translation);
@@ -909,22 +925,459 @@ function dailyPassage(translation, date) {
 // A short reading for the daily card: the verse, plus the two after it when
 // the passage is very short, so the card never shows a fragment.
 function dailyReading(translation, date) {
-  var pick = dailyReference(translation, date);
-  if (!pick) return null;
+  return readingAt(translation, dailyReference(translation, date), dateKey(date || new Date()));
+}
+
+// Today's pick as a card: the verse plus the one after it, so the reader
+// never shows half a sentence. Works for any pick, not only the date's own.
+function readingAt(translation, pick, day) {
+  if (!translation || !pick) return null;
   var verses = chapterVerses(translation, pick.book, pick.chapter);
+  if (!verses.length) return null;
   var start = 0;
   for (var i = 0; i < verses.length; i++) if (verses[i][0] === pick.verse) { start = i; break; }
   var chosen = verses.slice(start, Math.min(verses.length, start + 2));
-  var text = chosen.map(function(verse) { return plainText(verse); }).join(" ");
-  var end = chosen.length ? chosen[chosen.length - 1][1] : pick.verse;
+  var first = chosen[0][0];
+  var end = chosen[chosen.length - 1][1];
   return {
-    date: dateKey(date || new Date()),
+    date: day || "",
     book: pick.book,
     chapter: pick.chapter,
-    verse: pick.verse,
+    verse: first,
     end: end,
-    text: text,
-    reference: referenceLabel(translation, pick.book, pick.chapter, pick.verse, end),
+    text: chosen.map(function(verse) { return plainText(verse); }).join(" "),
+    reference: referenceLabel(translation, pick.book, pick.chapter, first, end),
     translation: translationAbbrev(translation.id)
   };
+}
+
+// "Another verse": the next roll for the same day that lands somewhere else.
+// The roll number is what gets saved, so every bar instance draws the same
+// verse from it.
+function rolledReference(translation, day, roll) {
+  return randomReference(translation, roll > 0 ? day + "#" + roll : day);
+}
+
+function anotherReference(translation, day, roll, avoid) {
+  for (var next = (roll || 0) + 1; next < (roll || 0) + 40; next++) {
+    var pick = rolledReference(translation, day, next);
+    if (!pick) return null;
+    if (avoid && pick.book === avoid.book && pick.chapter === avoid.chapter && pick.verse === avoid.verse) continue;
+    return { book: pick.book, chapter: pick.chapter, verse: pick.verse, end: pick.end, roll: next };
+  }
+  return null;
+}
+
+// ---- Where a book sits ---------------------------------------------------
+var SECTION_LABELS = { "Gospels": "Gospels & Acts", "Apocalypse": "Revelation" };
+
+function groupOf(id) {
+  var meta = CANON_BY_ID[id];
+  if (!meta) return null;
+  for (var g = 0; g < GROUPS.length; g++) if (GROUPS[g].match.indexOf(meta.group) >= 0) return GROUPS[g];
+  return null;
+}
+
+// "Old Testament · Law", "Deuterocanon", "New Testament · Letters".
+function bookContext(id) {
+  var meta = CANON_BY_ID[id];
+  var group = groupOf(id);
+  if (!meta || !group) return { groupId: "", group: "", section: "", label: "" };
+  var section = group.match.length > 1 ? (SECTION_LABELS[meta.group] || meta.group) : "";
+  return { groupId: group.id, group: group.title, section: section, label: section ? group.title + " · " + section : group.title };
+}
+
+// A reference by its canonical name, for places that outlive a translation
+// (recent chapters, bookmarks).
+function canonReference(id, chapter, verse) {
+  var meta = CANON_BY_ID[id];
+  if (!meta) return "";
+  if (id === "ps151") return "Psalm 151" + (verse > 0 ? ":" + verse : "");
+  var label = (id === "psa" ? "Psalm" : meta.name) + " " + chapter;
+  return verse > 0 ? label + ":" + verse : label;
+}
+
+// The next translation, in menu order, that prints this book.
+function nextTranslationFor(translationId, id, delta) {
+  var at = 0;
+  for (var i = 0; i < TRANSLATIONS.length; i++) if (TRANSLATIONS[i].id === translationId) at = i;
+  var step = delta < 0 ? -1 : 1;
+  for (var n = 1; n < TRANSLATIONS.length; n++) {
+    var candidate = TRANSLATIONS[(at + step * n + TRANSLATIONS.length * 2) % TRANSLATIONS.length];
+    if (hasBookLoaded(candidate.id, id)) return candidate.id;
+  }
+  return translationId;
+}
+
+function translationCarries(translationId, id) { return hasBookLoaded(translationId, id); }
+
+// ---- Library -------------------------------------------------------------
+// The book part of what was typed: "jn 3:16" and "1co13" filter on "jn" and
+// "1co"; "psalm 151" stays whole because it names a book.
+function filterToken(query) {
+  var text = String(query || "").toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  if (exactBook(text)) return normalizeQueryBook(text);
+  var match = text.match(/^((?:[1-4]\s*)?[a-z][a-z -]*?)\s*(?:\d+(?::\s*\d*(?:\s*-\s*\d*)?)?)?$/);
+  return normalizeQueryBook(match ? match[1] : text);
+}
+
+function bookMatches(meta, token) {
+  if (!token) return 2;
+  var names = [meta.name, meta.abbr, meta.id].concat(meta.aliases || []);
+  var best = 0;
+  for (var n = 0; n < names.length; n++) {
+    var candidate = normalizeQueryBook(names[n]);
+    if (candidate === token) return 3;
+    if (candidate.indexOf(token) === 0) best = Math.max(best, 2);
+    else if (token.length >= 3 && candidate.indexOf(token) > 0) best = Math.max(best, 1);
+  }
+  return best;
+}
+
+// Rows for the library list: the whole canon in printed order, a heading per
+// testament, a label per section, and every book marked with whether this
+// translation prints it or which one does. `query` narrows it as it is typed;
+// a typo that matches nothing falls back to the closest book. `rank` is how
+// well a book answers the query (3 exact, 2 starts with it, 1 contains it).
+function libraryRows(translation, query) {
+  var token = filterToken(query);
+  var currentId = translation ? translation.id : "";
+  var fuzzy = "";
+  if (token) {
+    var any = false;
+    for (var c = 0; c < CANON.length && !any; c++) any = bookMatches(CANON[c], token) > 0;
+    if (!any) fuzzy = findBook(token, translation);
+  }
+  var rows = [];
+  for (var g = 0; g < GROUPS.length; g++) {
+    var group = GROUPS[g];
+    var groupRows = [], carried = 0, section = "";
+    for (var i = 0; i < CANON.length; i++) {
+      var meta = CANON[i];
+      if (group.match.indexOf(meta.group) < 0) continue;
+      var own = bookEntry(translation, meta.id);
+      if (own) carried++;
+      var rank = token ? (fuzzy ? (meta.id === fuzzy ? 1 : 0) : bookMatches(meta, token)) : 2;
+      if (rank === 0) continue;
+      if (!token && group.match.length > 1 && meta.group !== section) {
+        section = meta.group;
+        groupRows.push({ type: "section", title: SECTION_LABELS[section] || section });
+      }
+      var via = own ? currentId : translationFor(currentId, meta.id);
+      groupRows.push({
+        type: "book",
+        id: meta.id,
+        name: own ? own.name : meta.name,
+        chapters: own ? own.chapters : meta.chapters,
+        first: own ? own.first : (meta.first || 1),
+        available: !!own,
+        rank: rank,
+        via: via,
+        viaAbbrev: translationAbbrev(via),
+        group: group.title,
+        section: group.match.length > 1 ? (SECTION_LABELS[meta.group] || meta.group) : ""
+      });
+    }
+    if (!groupRows.length) continue;
+    var books = 0;
+    for (var r = 0; r < groupRows.length; r++) if (groupRows[r].type === "book") books++;
+    rows.push({ type: "group", id: group.id, title: group.title, count: token ? books : carried, total: books });
+    rows = rows.concat(groupRows);
+  }
+  return rows;
+}
+
+// ---- Page flow -----------------------------------------------------------
+// A chapter as the reader sets it on pages: one verse to a row, poetry line by
+// line under it, headings on their own.
+//
+//   block = { type: "heading", level, text }
+//         | { type: "p" | "q" | "r" | "c", level, gap, runs }
+//   run   = { verse, end, index, lead, last, html, length }
+//
+// "p" is prose, "q" a poetry or list line at `level`, "r" a right-set line
+// (Selah) and "c" a centred one. `gap` is a stanza break before the block.
+// A run is the part of one verse inside one block; `lead` marks the run that
+// opens its verse and `last` the one that closes it. Text and verse numbers
+// are never changed.
+var MARK_BLOCK = "⁣";
+
+function styledSlice(text, spans, from, to, opts) {
+  if (to <= from) return "";
+  var cuts = [from, to];
+  for (var s = 0; s < spans.length; s++) {
+    var a = clamp(spans[s][0], from, to), b = clamp(spans[s][1], from, to);
+    if (b <= a) continue;
+    if (cuts.indexOf(a) < 0) cuts.push(a);
+    if (cuts.indexOf(b) < 0) cuts.push(b);
+  }
+  cuts.sort(function(x, y) { return x - y; });
+  var html = "";
+  for (var c = 0; c + 1 < cuts.length; c++) {
+    var start = cuts[c], stop = cuts[c + 1];
+    var active = [0, 0, 0, 0, 0, 0, 0];
+    for (var n = 0; n < spans.length; n++) {
+      if (spans[n][0] <= start && spans[n][1] >= stop && spans[n][2] >= 0 && spans[n][2] < 7) active[spans[n][2]]++;
+    }
+    html += styleOpen(active, opts) + esc(text.slice(start, stop)) + styleClose(active, opts);
+  }
+  return html;
+}
+
+function chapterFlow(translation, id, chapter, opts) {
+  var verses = chapterVerses(translation, id, chapter);
+  var blocks = [], cur = null, gap = false, seen = {};
+  function open(type, level) {
+    cur = { type: type, level: level || 0, gap: gap, runs: [], length: 0 };
+    gap = false;
+    blocks.push(cur);
+    return cur;
+  }
+  for (var i = 0; i < verses.length; i++) {
+    var verse = verses[i];
+    var text = String(verse[2] || "");
+    var marks = verse[3] || [];
+    var spans = verse[4] || [];
+    var at = { 0: [] }, offsets = [0];
+    for (var m = 0; m < marks.length; m++) {
+      var offset = clamp(marks[m][0], 0, text.length);
+      if (!at[offset]) { at[offset] = []; offsets.push(offset); }
+      at[offset].push(marks[m]);
+    }
+    offsets.sort(function(x, y) { return x - y; });
+    var lastRun = null, led = false;
+    for (var o = 0; o < offsets.length; o++) {
+      var from = offsets[o], to = o + 1 < offsets.length ? offsets[o + 1] : text.length;
+      var here = at[from], kind = -1, level = 0;
+      for (var h = 0; h < here.length; h++) {
+        var mark = here[h];
+        if (mark[1] === 6) gap = true;
+        else if (mark[1] >= 7 && mark[1] <= 9) {
+          var payload = String(mark[3] || "").trim();
+          if (!payload) continue;
+          var key = mark[1] + "|" + payload;
+          if (seen[key]) continue;
+          seen[key] = true;
+          blocks.push({ type: "heading", level: mark[1] === 7 ? (mark[2] || 1) : (mark[1] === 8 ? 3 : 2), text: payload });
+          cur = null;
+          gap = false;
+        } else if (mark[1] >= 0 && mark[1] <= 5) { kind = mark[1]; level = mark[2] || 0; }
+      }
+      while (from < to && /\s/.test(text.charAt(from))) from++;
+      while (to > from && /\s/.test(text.charAt(to - 1))) to--;
+      // A break that sits at the very end of a verse belongs to the next one.
+      if (from >= to && (led || o + 1 < offsets.length)) {
+        if (kind >= 0) cur = null;
+        continue;
+      }
+      if (kind === 0 || kind === 1) open("p", 0);
+      else if (kind === 2 || kind === 5) open("q", Math.max(1, level));
+      else if (kind === 3) open("r", 0);
+      else if (kind === 4) open("c", 0);
+      else if (!cur) open("p", 0);
+      else if (gap) open(cur.type, cur.level);
+      var run = {
+        verse: verse[0], end: verse[1], index: i,
+        lead: !led, last: false,
+        html: styledSlice(text, spans, from, to, opts),
+        length: to - from
+      };
+      led = true;
+      cur.runs.push(run);
+      cur.length += run.length + 1;
+      lastRun = run;
+    }
+    if (lastRun) lastRun.last = true;
+  }
+  return { blocks: blocks, verses: verses.length, first: verses.length ? verses[0][0] : 0 };
+}
+
+// The flow as one rich-text document, a verse to a row. Every verse starts a
+// block of its own with its number hung in a gutter to the left of the text,
+// so the words of every row begin on one edge; a poetry line is a block under
+// it, indented by its level, with its turnover lines indented further. Every
+// block is a <p> of `style.line` pixels a line, and all the space between
+// blocks is top margin, so the panel can work out where each block sits from
+// how many lines it took (see `paginate`). MARK_BLOCK opens every block so
+// the panel can find them after layout.
+//
+// style = {
+//   line, gap,                    pixels a line, and between two verses
+//   gutter, indent,               the number column, and one poetry level
+//   numberSize, labelSize,
+//   digit, dash, pixel,           a figure's and a dash's width at numberSize,
+//                                 and a transparent image to pad the gutter with
+//   number, soft, strong, accent, "#rrggbb"
+//   iconFont, bookmarkGlyph, noteGlyph,
+//   highlights: { verse: "#rrggbb" }, bookmarks: { verse: true }, notes: { verse: true },
+//   chapterHead                   the line that opens the chapter, if any
+// }
+// Returns { html, verses, blocks }: the verse numbers in order, and for each
+// block printed { margin, heading, verse, lead }.
+function flowHtml(flow, style) {
+  var line = style.line, gap = style.gap || 0, gutter = style.gutter || 0, indent = style.indent || 0;
+  var highlights = style.highlights || {}, bookmarks = style.bookmarks || {}, notes = style.notes || {};
+  var out = [], printed = [], verseOrder = [];
+  var fixed = "line-height:" + line + "px;-qt-line-height-type:fixed;";
+  var numberGap = Math.max(4, Math.round(style.numberSize * 0.62));
+  var hang = Math.round(indent * 1.5);
+  var stanza = Math.round(line * 0.6);
+
+  function para(margin, css, body, align) {
+    var top = out.length ? margin : 0;
+    out.push("<p" + (align ? ' align="' + align + '"' : "") + ' style="margin:0;' + (top > 0 ? "margin-top:" + top + "px;" : "") +
+      css + fixed + '">' + MARK_BLOCK + body + "</p>");
+    return top;
+  }
+
+  function spacer(width) {
+    return width > 0 ? '<img src="' + style.pixel + '" width="' + Math.round(width) + '" height="1"/>' : "";
+  }
+
+  function numberLabel(run) {
+    return run.verse + (run.end && run.end !== run.verse ? "–" + run.end : "");
+  }
+
+  // The number, set right against the text edge of the gutter, and the room
+  // that brings the first word to `textAt`.
+  function hung(run, textAt) {
+    var label = numberLabel(run);
+    var digits = label.replace(/\D/g, "").length;
+    var width = digits * (style.digit || 0) + (label.length - digits) * (style.dash || 0);
+    var pad = Math.max(0, gutter - numberGap - width);
+    var marked = bookmarks[run.verse] || notes[run.verse];
+    return spacer(pad) + '<span style="font-size:' + style.numberSize + 'px;color:' + (marked ? style.accent : style.number) + ';">' + label + "</span>" +
+      spacer(Math.max(2, textAt - pad - width));
+  }
+
+  function body(run) {
+    var fill = highlights[run.verse];
+    var html = (fill ? '<span style="background-color:' + fill + ';">' : "") + run.html + (fill ? "</span>" : "");
+    if (run.last) {
+      var marks = (bookmarks[run.verse] ? style.bookmarkGlyph || "" : "") + (notes[run.verse] ? style.noteGlyph || "" : "");
+      if (marks) html += '<span style="font-family:\'' + style.iconFont + '\';font-size:' + style.labelSize + 'px;color:' + style.accent + ';">&nbsp;&nbsp;' + marks + "</span>";
+    }
+    return html;
+  }
+
+  var blocks = flow.blocks.slice();
+  if (style.chapterHead) blocks.unshift({ type: "heading", level: 0, text: style.chapterHead });
+
+  var prev = null;
+  for (var b = 0; b < blocks.length; b++) {
+    var block = blocks[b];
+    if (block.type === "heading") {
+      var label = esc(block.text);
+      var left = "margin-left:" + gutter + "px;";
+      var top = prev && prev.type === "heading" ? Math.round(gap * 0.4) : Math.round(line * 0.9);
+      var text;
+      if (block.level === 0)
+        text = '<span style="font-size:' + style.labelSize + 'px;letter-spacing:' + Math.max(1, Math.round(style.labelSize * 0.18)) + 'px;color:' + style.soft + ';">' + label.toUpperCase() + "</span>";
+      else if (block.level === 3)
+        text = '<i><span style="color:' + style.soft + ';">' + label + "</span></i>";
+      else if (block.level === 2)
+        text = '<span style="font-size:' + style.labelSize + 'px;letter-spacing:' + Math.max(1, Math.round(style.labelSize * 0.1)) + 'px;color:' + style.soft + ';">' + label.toUpperCase() + "</span>";
+      else
+        text = '<span style="font-weight:600;color:' + style.strong + ';">' + label + "</span>";
+      printed.push({ margin: para(top, left, text), heading: true, verse: 0, lead: false });
+      prev = block;
+      continue;
+    }
+
+    var prose = block.type === "p";
+    for (var r = 0; r < block.runs.length; r++) {
+      var run = block.runs[r];
+      var margin;
+      if (prev && prev.type === "heading") margin = Math.round(gap * (prev.level === 0 ? 1.2 : 0.6));
+      else if (run.lead) margin = gap + (r === 0 && block.gap ? stanza : (r === 0 && prev && (prev.type === "p") !== prose ? Math.round(gap * 0.5) : 0));
+      else margin = block.gap ? stanza : (prose ? Math.round(gap * 0.6) : 0);
+
+      var css, align = "", open = "";
+      if (block.type === "r" || block.type === "c") {
+        // A line set right or centred has no edge to hang a number from.
+        align = block.type === "r" ? "right" : "center";
+        css = "margin-left:" + gutter + "px;";
+        if (run.lead) open = '<span style="font-size:' + style.numberSize + 'px;color:' + style.number + ';">' + numberLabel(run) + "</span>&nbsp;";
+      } else {
+        var x = prose ? 0 : (Math.max(1, block.level) - 1) * indent;
+        var turn = prose ? 0 : hang;
+        if (run.lead) {
+          css = "margin-left:" + (gutter + x + turn) + "px;text-indent:-" + (gutter + x + turn) + "px;";
+          open = hung(run, gutter + x);
+        } else {
+          css = "margin-left:" + (gutter + x + turn) + "px;" + (turn ? "text-indent:-" + turn + "px;" : "");
+        }
+      }
+      if (run.lead) verseOrder.push(run.verse);
+      printed.push({ margin: para(margin, css, open + body(run), align), heading: false, verse: run.verse, lead: run.lead });
+      prev = block;
+    }
+  }
+  return { html: out.join(""), verses: verseOrder, blocks: printed };
+}
+
+// Where every block sits, and where the pages break. `blocks` is what
+// flowHtml printed and `counts[i]` the lines block i took once laid out;
+// `line` is the line height, `capacity` the height of a page and
+// `firstCapacity` of the first one, which may give room to a book's title.
+//
+// A page never ends inside a verse: a heading goes over with the verse under
+// it and a verse with all its lines. Only a verse taller than a page is
+// broken, between two of its lines. The space above the block that opens a
+// page is left behind on the page before.
+//
+// Returns { tops, bottoms, pages: [{ top, bottom, first, last }], spans }
+// with `first`/`last` the blocks a page shows and spans[verse] = [first, last].
+function paginate(blocks, counts, line, capacity, firstCapacity) {
+  var tops = [], bottoms = [], spans = {}, y = 0, i;
+  for (i = 0; i < blocks.length; i++) {
+    if (i > 0) y += blocks[i].margin || 0;
+    tops.push(y);
+    y += Math.max(1, counts[i] || 1) * line;
+    bottoms.push(y);
+    if (blocks[i].verse) {
+      if (!spans[blocks[i].verse]) spans[blocks[i].verse] = [i, i];
+      else spans[blocks[i].verse][1] = i;
+    }
+  }
+
+  var units = [];
+  for (i = 0; i < blocks.length; i++) {
+    var afterHeading = i > 0 && blocks[i - 1].heading;
+    if (i === 0 || (!afterHeading && (blocks[i].heading || blocks[i].lead))) units.push([i, i]);
+    else units[units.length - 1][1] = i;
+  }
+
+  var pages = [], page = null;
+  var room = Math.max(line, firstCapacity === undefined ? capacity : firstCapacity);
+  function close() {
+    pages.push(page);
+    page = null;
+    room = Math.max(line, capacity);
+  }
+  for (var u = 0; u < units.length; u++) {
+    var first = units[u][0], last = units[u][1];
+    if (page && bottoms[last] - page.top > room) close();
+    if (!page) page = { top: tops[first], bottom: tops[first], first: first, last: first };
+    if (bottoms[last] - page.top <= room) {
+      page.bottom = bottoms[last];
+      page.last = last;
+      continue;
+    }
+    for (var k = first; k <= last; k++) {
+      for (var n = 0; n < Math.max(1, counts[k] || 1); n++) {
+        var lineTop = tops[k] + n * line;
+        if (lineTop + line - page.top > room && page.bottom > page.top) {
+          close();
+          page = { top: lineTop, bottom: lineTop, first: k, last: k };
+        }
+        page.bottom = lineTop + line;
+        page.last = k;
+      }
+    }
+  }
+  if (page) pages.push(page);
+  if (!pages.length) pages.push({ top: 0, bottom: 0, first: 0, last: 0 });
+  return { tops: tops, bottoms: bottoms, pages: pages, spans: spans };
 }

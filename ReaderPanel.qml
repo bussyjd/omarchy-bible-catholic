@@ -9,10 +9,11 @@ import qs.Ui
 import "Model.js" as Model
 
 // A Bible reader in the Omarchy bar. The bar widget is the book mark; the
-// panel is the reader. Data comes from bible-rs's public-domain .bbl files,
-// flattened to JSON by tools/build_data.py, so the typesetting (paragraphs,
-// poetry, red letters, translator italics) is the same text the native app
-// draws.
+// panel is the book. This file owns where the reader is and everything that
+// is remembered (translation, place, marks, activity, the verse of the day),
+// and hands the drawing to one component a view: Pages sets the chapter on
+// pages, Library finds a book, and the rest are named for what they show.
+// The same panel is the card and the full-screen reader, at two sizes.
 Panel {
   id: root
   moduleName: "sero.bible"
@@ -21,116 +22,128 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  readonly property color fg: bar && bar.barForeground !== undefined ? bar.barForeground : Commons.Color.foreground
-  readonly property color muted: Commons.Color.muted
-  readonly property color accent: Commons.Color.accent
-  readonly property color urgent: Commons.Color.urgent
-  readonly property color surface: Commons.Color.popups.background
-  readonly property string uiFont: bar && bar.fontFamily !== undefined ? bar.fontFamily : Style.font.family
-  readonly property string serif: literata.name !== "" ? literata.name : uiFont
-
-  // A monochrome theme has no red or blue to borrow. Words of Christ and
-  // search hits keep their meaning instead of turning into another grey.
-  function hasChroma(color) {
-    return Math.max(color.r, color.g, color.b) - Math.min(color.r, color.g, color.b) > 0.08;
+  Theme {
+    id: theme
+    bar: root.bar
+    serif: literata.status === FontLoader.Ready ? literata.name : theme.ui
   }
-  readonly property color jesusColor: hasChroma(urgent) ? urgent : "#c95656"
-  readonly property color matchColor: hasChroma(accent) ? accent : "#e5c07b"
-
-  readonly property int gutter: Style.space(20)
-  readonly property int edge: Style.space(8)
-  // Scripture keeps a readable measure: the card is narrower than this, the
-  // full-screen reader centres a column of it instead of running edge to edge.
-  readonly property real readingMeasure: Math.min(Style.space(900), Math.max(0, contentArea.width - root.gutter * 2))
-  readonly property real readingInset: Math.max(root.gutter, Math.round((contentArea.width - readingMeasure) / 2))
-  readonly property int footerHeight: editingNote ? Style.space(86) : Style.space(48)
 
   readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/omarchy"
   readonly property string statePath: stateDir + "/bible.json"
   readonly property string activityPath: stateDir + "/bible-activity.json"
-  // Today's passage lives in its own watched file, so a second bar (one per
-  // monitor) sees the same pick instead of rolling its own.
+  // Today's verse lives in its own watched file, so a second bar (one per
+  // monitor) shows the same one instead of drawing its own.
   readonly property string dailyPath: stateDir + "/bible-daily.json"
   // Verse cards are written here before they go to the clipboard.
   readonly property string shareDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-bible"
 
-  // ---- Canonical position and user data -------------------------------
-  property var library: defaultState()
+  // ---- Where the reader is, and what is remembered ----------------------
+  property var store: defaultState()
   property bool stateLoaded: false
+  // Nothing is written until the reader has been opened once: a bar that only
+  // shows the mark leaves the files exactly as it found them. Files from
+  // before the wider canon are read as they are and rewritten on that first
+  // open.
+  property bool used: false
+  property bool dailyStale: false
   property var activity: defaultActivity()
   property bool activityLoaded: false
   property var statsView: ({})
-  property int statsHover: -1
   property string translationId: "kjv"
   property var translation: null
   property string loadingId: ""
   property bool loading: false
   property string loadError: ""
-  property int book: 42
+  property string book: "jhn"
   property int chapter: 3
   property int selectedVerse: 0
+  // read · daily · library · search · stats · share · keys
   property string mode: "read"
-  property string query: ""
-  property var results: []
-  property int resultIndex: 0
-  property var searchIndex: null
-  property string searchIndexId: ""
+  property bool menuOpen: false
   property bool editingNote: false
   property string notice: ""
   // The reader opens as a card or across the whole screen, whichever the
   // reader last chose; `f`, the header button and Esc trade one for the other.
   property bool fullscreen: false
-  // Today's passage, as written to dailyPath, and whether this instance still
-  // has to show it (set on the first open of a new local date).
-  property var daily: ({ date: "", book: -1, chapter: 0, verse: 0 })
+  // Today's verse as written to dailyPath, the reading drawn from it, and
+  // whether this instance still has to show it (the first open of a new day).
+  property var daily: ({ date: "", book: "", chapter: 0, verse: 0, roll: 0 })
+  property var reading: null
   property bool dailyPending: false
-  property int pickerBook: 42
+  // A place waiting for a translation that carries it to finish loading.
+  property var pending: null
+  // Places left by a jump, so Backspace can return to them.
+  property var trail: []
   property var cache: ({})
   property var cacheOrder: []
-  property var chapterItems: []
-  property var jumpRef: null
-  property string jumpPreview: ""
+  property var flow: null
+  property var searchIndex: null
+  property string searchIndexId: ""
 
   function defaultState() {
     return {
-      version: 1,
+      version: 2,
       translation: "kjv",
-      last: { book: 42, chapter: 3, verse: 0 },
+      last: { book: "jhn", chapter: 3, verse: 0 },
       highlights: {},
       bookmarks: {},
       notes: {},
       redLetters: false,
       fontSize: 18,
       tracking: true,
-      fullscreen: false
+      fullscreen: false,
+      recent: []
     };
   }
 
   function defaultActivity() {
-    return { version: 1, days: {}, seen: [], books: [] };
+    return { version: 2, days: {}, seen: [], books: [] };
   }
 
-  readonly property bool trackingSetting: root.library.tracking !== false
-  readonly property bool trackingEnabled: Quickshell.env("DO_NOT_TRACK") !== "1" && root.trackingSetting
-
-  function cssColor(color) {
-    function hex(value) {
-      var part = Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16);
-      return part.length < 2 ? "0" + part : part;
-    }
-    return "#" + hex(color.r) + hex(color.g) + hex(color.b);
-  }
-
-  function highlightColor(index) {
-    var palette = ["#e5c07b", "#98c379", "#61afef", "#c678dd", "#e06c75", "#d19a66"];
-    return palette[index - 1] || root.accent;
-  }
+  readonly property bool trackingSetting: root.store.tracking !== false
+  readonly property bool trackingForcedOff: Quickshell.env("DO_NOT_TRACK") === "1"
+  readonly property bool trackingEnabled: !trackingForcedOff && trackingSetting
 
   readonly property var htmlOptions: ({
-    red: cssColor(root.jesusColor),
-    accent: cssColor(root.matchColor),
-    redLetters: root.library.redLetters === true
+    red: theme.hex(theme.wordsOfChrist),
+    accent: theme.hex(theme.searchHit),
+    redLetters: root.store.redLetters === true
   })
+
+  // The marks of the chapter on the page, by verse number.
+  function chapterMarks(all) {
+    var out = {}, prefix = root.book + ":" + root.chapter + ":";
+    for (var key in all) {
+      if (key.indexOf(prefix) === 0) out[parseInt(key.slice(prefix.length), 10)] = all[key];
+    }
+    return out;
+  }
+  readonly property var verseHighlights: chapterMarks(root.store.highlights)
+  readonly property var verseBookmarks: chapterMarks(root.store.bookmarks)
+  readonly property var verseNotes: chapterMarks(root.store.notes)
+
+  readonly property var bookmarkList: {
+    var all = root.store.bookmarks || {}, out = [];
+    for (var key in all) {
+      var parts = key.split(":");
+      if (parts.length === 3 && Model.canonBook(parts[0]))
+        out.push({ book: parts[0], chapter: parseInt(parts[1], 10), verse: parseInt(parts[2], 10), at: Number(all[key]) || 0 });
+    }
+    out.sort(function(a, b) { return b.at - a.at; });
+    return out;
+  }
+
+  readonly property var seenChapters: {
+    var out = {}, list = root.activity.seen || [];
+    for (var i = 0; i < list.length; i++) out[list[i]] = true;
+    return out;
+  }
+
+  readonly property string chapterTitle: Model.chapterLabel(root.translation, root.book, root.chapter)
+  readonly property string selectedReference: Model.referenceLabel(root.translation, root.book, root.chapter, root.selectedVerse)
+  readonly property var previousPlace: root.translation ? Model.nextChapter(root.translation, root.book, root.chapter, -1) : null
+  readonly property var nextPlace: root.translation ? Model.nextChapter(root.translation, root.book, root.chapter, 1) : null
+  readonly property bool singleChapter: Model.chapterCount(root.translation, root.book) < 2
 
   // ---- State file ------------------------------------------------------
   FileView {
@@ -143,9 +156,10 @@ Panel {
         root.applyState(JSON.parse(text()));
       } catch (e) {
         root.stateLoaded = true;
+        root.started();
       }
     }
-    onLoadFailed: root.stateLoaded = true
+    onLoadFailed: { root.stateLoaded = true; root.started(); }
   }
 
   Timer {
@@ -154,11 +168,15 @@ Panel {
     onTriggered: root.saveState()
   }
 
-  function applyState(saved) {
+  function applyState(raw) {
+    var saved = Model.migrateState(raw);
     var next = defaultState();
     if (saved && typeof saved === "object") {
-      next.translation = saved.translation || next.translation;
-      next.last = saved.last || next.last;
+      next.translation = Model.translationMeta(saved.translation) ? saved.translation : next.translation;
+      var last = saved.last || {};
+      if (Model.canonBook(String(last.book))) {
+        next.last = { book: String(last.book), chapter: parseInt(last.chapter, 10) || 1, verse: parseInt(last.verse, 10) || 0 };
+      }
       next.highlights = saved.highlights || {};
       next.bookmarks = saved.bookmarks || {};
       next.notes = saved.notes || {};
@@ -166,38 +184,59 @@ Panel {
       next.fontSize = Math.max(14, Math.min(30, parseInt(saved.fontSize, 10) || 18));
       next.tracking = saved.tracking !== false;
       next.fullscreen = saved.fullscreen === true;
+      var recent = Array.isArray(saved.recent) ? saved.recent : [];
+      for (var i = 0; i < recent.length && next.recent.length < 6; i++) {
+        var place = recent[i];
+        if (place && Model.canonBook(String(place.book)))
+          next.recent.push({ book: String(place.book), chapter: parseInt(place.chapter, 10) || 1, verse: parseInt(place.verse, 10) || 0 });
+      }
     }
-    root.library = next;
+    // A book only a wider canon prints needs a translation that carries it.
+    if (!Model.translationCarries(next.translation, next.last.book))
+      next.translation = Model.translationFor(next.translation, next.last.book);
+    root.store = next;
     root.translationId = next.translation;
-    root.book = next.last.book !== undefined ? next.last.book : 42;
-    root.chapter = next.last.chapter !== undefined ? next.last.chapter : 3;
-    root.selectedVerse = next.last.verse !== undefined ? next.last.verse : 0;
+    root.book = next.last.book;
+    root.chapter = next.last.chapter;
+    root.selectedVerse = next.last.verse;
     root.stateLoaded = true;
-    if (root.opened || root.alwaysLoad) {
-      root.ensureTranslation();
-      if (root.opened) root.recordChapter();
+    root.started();
+  }
+
+  function started() {
+    if (root.opened || root.alwaysLoad) root.ensureTranslation();
+    if (root.opened) {
+      root.used = true;
+      root.fullscreen = root.store.fullscreen === true;
+      root.recordChapter();
+      root.checkDaily();
     }
-    if (root.opened) root.checkDaily();
   }
 
   function saveState() {
-    if (!root.stateLoaded) return;
+    if (!root.stateLoaded || !root.used) return;
     var saved = {
-      version: 1,
+      version: 2,
       translation: root.translationId,
       last: { book: root.book, chapter: root.chapter, verse: root.selectedVerse },
-      highlights: root.library.highlights,
-      bookmarks: root.library.bookmarks,
-      notes: root.library.notes,
-      redLetters: root.library.redLetters === true,
-      fontSize: root.library.fontSize,
-      tracking: root.library.tracking !== false,
-      fullscreen: root.library.fullscreen === true
+      highlights: root.store.highlights,
+      bookmarks: root.store.bookmarks,
+      notes: root.store.notes,
+      redLetters: root.store.redLetters === true,
+      fontSize: root.store.fontSize,
+      tracking: root.store.tracking !== false,
+      fullscreen: root.store.fullscreen === true,
+      recent: root.store.recent || []
     };
     stateFile.setText(JSON.stringify(saved, null, 2) + "\n");
   }
 
   function saveSoon() { saveTimer.restart(); }
+
+  function update(changes) {
+    root.store = Object.assign({}, root.store, changes);
+    root.saveSoon();
+  }
 
   // ---- Private reading activity ---------------------------------------
   FileView {
@@ -221,7 +260,8 @@ Panel {
     onTriggered: root.saveActivity()
   }
 
-  function applyActivity(saved) {
+  function applyActivity(raw) {
+    var saved = Model.migrateActivity(raw);
     var next = defaultActivity();
     if (saved && typeof saved === "object") {
       next.days = saved.days && typeof saved.days === "object" ? saved.days : {};
@@ -234,14 +274,14 @@ Panel {
   }
 
   function saveActivity() {
-    if (!root.activityLoaded) return;
+    if (!root.activityLoaded || !root.used) return;
     activityFile.setText(JSON.stringify(root.activity, null, 2) + "\n");
   }
 
   // One entry per local day, and one unique chapter per day. Chapter keys are
-  // references only ("42:3"), never text. This stays on this machine.
+  // references only ("jhn:3"), never text. This stays on this machine.
   function recordChapter() {
-    if (!root.activityLoaded || !root.trackingEnabled) return;
+    if (!root.activityLoaded || !root.stateLoaded || !root.trackingEnabled) return;
     var key = root.book + ":" + root.chapter;
     var dayKey = Model.dateKey(new Date());
     var days = Object.assign({}, root.activity.days || {});
@@ -256,7 +296,7 @@ Panel {
     var books = (root.activity.books || []).slice();
     if (books.indexOf(root.book) < 0) books.push(root.book);
 
-    root.activity = Object.assign({}, root.activity, { version: 1, days: days, seen: seen, books: books });
+    root.activity = Object.assign({}, root.activity, { version: 2, days: days, seen: seen, books: books });
     activitySaveTimer.restart();
     if (root.mode === "stats") root.refreshStats();
   }
@@ -265,20 +305,8 @@ Panel {
     root.statsView = Model.activityView(root.activity, new Date());
   }
 
-  function openStats() {
-    if (root.mode === "stats") {
-      root.back();
-      return;
-    }
-    root.mode = "stats";
-    root.statsHover = -1;
-    root.refreshStats();
-    Qt.callLater(function() { catcher.forceActiveFocus(); });
-  }
-
   function toggleTracking() {
-    root.library = Object.assign({}, root.library, { tracking: !root.trackingSetting });
-    root.saveSoon();
+    root.update({ tracking: !root.trackingSetting });
   }
 
   // ---- Translation data ------------------------------------------------
@@ -319,8 +347,22 @@ Panel {
     root.loading = false;
     root.loadingId = "";
     root.loadError = "";
-    root.rebuild();
-    if (root.mode === "search" && root.query) root.runSearch();
+
+    var wanted = root.pending;
+    root.pending = null;
+    if (wanted && Model.hasBook(data, wanted.book)) {
+      root.place(wanted.book, wanted.chapter, wanted.verse, "");
+    } else if (!Model.hasBook(data, root.book)) {
+      // This translation does not print the book that was open.
+      var first = Model.bookList(data)[0];
+      root.say(Model.translationAbbrev(data.id) + " has no " + Model.bookName(null, root.book));
+      root.place(first.id, first.first, 0, "");
+    } else {
+      var start = Model.firstChapter(data, root.book);
+      root.chapter = Model.clamp(root.chapter, start, start + Model.chapterCount(data, root.book) - 1);
+      root.rebuild();
+    }
+    if (root.mode === "daily") root.refreshReading();
     root.ensureDaily();
   }
 
@@ -331,6 +373,7 @@ Panel {
       var parsed = null;
       try { parsed = JSON.parse(text()); } catch (e) { root.loadError = "The " + Model.translationAbbrev(root.translationId) + " data is unreadable."; }
       if (parsed) root.adopt(parsed);
+      else { root.loading = false; root.loadingId = ""; }
     }
     onLoadFailed: {
       root.loading = false;
@@ -340,23 +383,10 @@ Panel {
   }
 
   function rebuild() {
-    if (!root.translation) { root.chapterItems = []; return; }
-    root.chapterItems = Model.chapterItems(root.translation, root.book, root.chapter, root.htmlOptions);
-    Qt.callLater(function() {
-      if (verseList) verseList.forceLayout();
-      if (root.selectedVerse > 0) root.scrollToVerse(root.selectedVerse);
-    });
-  }
-
-  function scrollToVerse(number) {
-    if (!root.chapterItems || number <= 0) return;
-    for (var i = 0; i < root.chapterItems.length; i++) {
-      var item = root.chapterItems[i];
-      if (item.type === "verse" && item.number === number) {
-        verseList.positionViewAtIndex(i, ListView.Beginning);
-        return;
-      }
-    }
+    if (!root.translation) { root.flow = null; return; }
+    if (root.selectedVerse > 0 && !Model.verseData(root.translation, root.book, root.chapter, root.selectedVerse))
+      root.selectedVerse = 0;
+    root.flow = Model.chapterFlow(root.translation, root.book, root.chapter, root.htmlOptions);
   }
 
   function searchIndexFor(data) {
@@ -367,66 +397,165 @@ Panel {
     return root.searchIndex;
   }
 
-  // ---- Navigation ------------------------------------------------------
-  function goTo(bookIndex, chapterNumber, verseNumber) {
-    root.book = Model.clamp(bookIndex, 0, Model.BOOKS.length - 1);
-    root.chapter = Model.clamp(chapterNumber, 1, Model.BOOKS[root.book].chapters);
+  // ---- Moving through the book ---------------------------------------
+  // Sets the place in the open translation. Everything that moves the
+  // reader ends here.
+  function place(bookId, chapterNumber, verseNumber, landing) {
+    var first = Model.firstChapter(root.translation, bookId);
+    var count = Math.max(1, Model.chapterCount(root.translation, bookId));
+    var target = Model.clamp(chapterNumber, first, first + count - 1);
+    // A verse of the chapter already open: turn to its page.
+    var stays = pages.ready && root.book === bookId && root.chapter === target;
+    root.book = bookId;
+    root.chapter = target;
     root.selectedVerse = verseNumber || 0;
-    root.mode = "read";
     root.editingNote = false;
-    root.library.last = { book: root.book, chapter: root.chapter, verse: root.selectedVerse };
+    pages.landing = landing || "";
+    if (stays && root.selectedVerse > 0) pages.showVerse(root.selectedVerse);
+    root.noteRecent();
     root.recordChapter();
     root.rebuild();
     root.saveSoon();
-    Qt.callLater(function() { catcher.forceActiveFocus(); });
   }
 
-  function stepChapter(delta) {
-    var flat = Model.chapterIndex(root.book, root.chapter) + delta;
-    flat = Model.clamp(flat, 0, 1188);
-    for (var b = 0; b < Model.BOOKS.length; b++) {
-      if (flat < Model.OFFSETS[b + 1]) {
-        root.goTo(b, flat - Model.OFFSETS[b] + 1, 0);
-        return;
-      }
+  // A jump: from the library, a search, a bookmark or the verse of the day.
+  // A book the open translation does not print opens in the one that does.
+  function goTo(bookId, chapterNumber, verseNumber) {
+    if (!Model.canonBook(bookId)) return;
+    root.remember();
+    root.setMode("read");
+    var via = root.translation && Model.hasBook(root.translation, bookId)
+      ? root.translationId : Model.translationFor(root.translationId, bookId);
+    if (via !== root.translationId) {
+      root.pending = { book: bookId, chapter: chapterNumber, verse: verseNumber || 0 };
+      root.say(Model.bookName(null, bookId) + " opens in " + Model.translationAbbrev(via));
+      root.switchTranslation(via);
+      return;
     }
+    if (!root.translation) {
+      root.pending = { book: bookId, chapter: chapterNumber, verse: verseNumber || 0 };
+      root.ensureTranslation();
+      return;
+    }
+    root.place(bookId, chapterNumber, verseNumber || 0, "");
+  }
+
+  function remember() {
+    var here = { book: root.book, chapter: root.chapter, verse: root.selectedVerse, translation: root.translationId };
+    var trail = root.trail.slice();
+    var top = trail.length ? trail[trail.length - 1] : null;
+    if (top && top.book === here.book && top.chapter === here.chapter) return;
+    trail.push(here);
+    if (trail.length > 24) trail.shift();
+    root.trail = trail;
+  }
+
+  readonly property string backLabel: root.trail.length
+    ? Model.canonReference(root.trail[root.trail.length - 1].book, root.trail[root.trail.length - 1].chapter, root.trail[root.trail.length - 1].verse)
+    : ""
+
+  function goBack() {
+    if (!root.trail.length) return;
+    var trail = root.trail.slice();
+    var there = trail.pop();
+    root.trail = trail;
+    root.setMode("read");
+    if (there.translation !== root.translationId && Model.translationMeta(there.translation)) {
+      root.pending = { book: there.book, chapter: there.chapter, verse: there.verse };
+      root.switchTranslation(there.translation);
+    } else if (Model.hasBook(root.translation, there.book)) {
+      root.place(there.book, there.chapter, there.verse, "");
+    }
+  }
+
+  // The last place in each book that was opened, newest first.
+  function noteRecent() {
+    var here = { book: root.book, chapter: root.chapter, verse: root.selectedVerse };
+    var recent = (root.store.recent || []).filter(function(item) { return item.book !== here.book; });
+    recent.unshift(here);
+    root.store.recent = recent.slice(0, 6);
+  }
+
+  function stepChapter(delta, landing) {
+    if (!root.translation) return false;
+    var next = Model.nextChapter(root.translation, root.book, root.chapter, delta);
+    if (!next) {
+      root.say(delta > 0 ? "The last page of " + Model.translationAbbrev(root.translationId) : "The first page of " + Model.translationAbbrev(root.translationId));
+      return false;
+    }
+    root.place(next.book, next.chapter, 0, landing || "");
+    return true;
+  }
+
+  function stepBook(delta) {
+    if (!root.translation) return;
+    var next = Model.nextBook(root.translation, root.book, delta);
+    if (!next) return;
+    root.place(next, Model.firstChapter(root.translation, next), 0, "");
+  }
+
+  // A page, and past the last page the next chapter; backwards, the last
+  // page of the chapter before.
+  function turnPage(direction) {
+    if (!pages.ready) return;
+    if (pages.turn(direction)) return;
+    root.stepChapter(direction, direction < 0 ? "last" : "");
   }
 
   function moveSelection(delta) {
-    if (!root.chapterItems.length) return;
-    var current = -1;
-    for (var i = 0; i < root.chapterItems.length; i++) {
-      if (root.chapterItems[i].type === "verse" && root.chapterItems[i].number === root.selectedVerse) { current = i; break; }
+    var numbers = pages.verseNumbers;
+    if (!pages.ready || !numbers.length) return;
+    var at = numbers.indexOf(root.selectedVerse);
+    if (at < 0 || !pages.verseShowing(root.selectedVerse) && root.selectedVerse === 0) {
+      var start = delta > 0 ? pages.firstVerseShowing() : pages.lastVerseShowing();
+      if (start > 0) root.selectVerse(start);
+      return;
     }
-    var next = current;
-    if (next < 0) next = delta > 0 ? -1 : root.chapterItems.length;
-    do { next += delta > 0 ? 1 : -1; } while (next >= 0 && next < root.chapterItems.length && root.chapterItems[next].type !== "verse");
-    if (next < 0 || next >= root.chapterItems.length) return;
-    root.selectedVerse = root.chapterItems[next].number;
-    root.library.last.verse = root.selectedVerse;
-    root.saveSoon();
-    verseList.positionViewAtIndex(next, ListView.Containing);
+    var next = at + (delta > 0 ? 1 : -1);
+    if (next < 0 || next >= numbers.length) {
+      // Past either end of the chapter: on into the next one.
+      var beyond = Model.nextChapter(root.translation, root.book, root.chapter, delta);
+      if (!beyond) return;
+      var verses = Model.chapterVerses(root.translation, beyond.book, beyond.chapter);
+      if (!verses.length) return;
+      root.place(beyond.book, beyond.chapter, delta > 0 ? verses[0][0] : verses[verses.length - 1][0], "");
+      return;
+    }
+    root.selectVerse(numbers[next]);
   }
 
   function selectVerse(number) {
     root.selectedVerse = number;
-    root.library.last.verse = number;
+    root.store.last = { book: root.book, chapter: root.chapter, verse: number };
+    pages.showVerse(number);
     root.saveSoon();
   }
 
   function switchTranslation(id) {
     if (root.translationId === id) return;
     root.translationId = id;
-    root.library.translation = id;
+    root.store.translation = id;
     root.saveSoon();
     root.ensureTranslation();
   }
 
-  function cycleTranslation() {
-    var ids = [];
-    for (var i = 0; i < Model.TRANSLATIONS.length; i++) ids.push(Model.TRANSLATIONS[i].id);
-    var at = ids.indexOf(root.translationId);
-    root.switchTranslation(ids[(at + 1) % ids.length]);
+  // `t` walks the translations that print this book, so the place is kept.
+  function cycleTranslation(delta) {
+    var next = Model.nextTranslationFor(root.translationId, root.book, delta);
+    if (next === root.translationId) {
+      root.say("Only " + Model.translationAbbrev(root.translationId) + " carries " + Model.bookName(root.translation, root.book));
+      return;
+    }
+    root.switchTranslation(next);
+    root.say(Model.translationName(next));
+  }
+
+  function pickTranslation(id) {
+    root.menuOpen = false;
+    root.focusKeys();
+    if (id === root.translationId) return;
+    root.switchTranslation(id);
+    root.say(Model.translationName(id));
   }
 
   function selectedKey() {
@@ -434,39 +563,34 @@ Panel {
   }
 
   function selectedVerseData() {
-    var verses = Model.chapterVerses(root.translation, root.book, root.chapter);
-    for (var i = 0; i < verses.length; i++) if (verses[i][0] === root.selectedVerse) return verses[i];
-    return null;
+    return root.selectedVerse > 0 ? Model.verseData(root.translation, root.book, root.chapter, root.selectedVerse) : null;
   }
 
   // ---- Study: highlights, bookmarks, notes, copy -----------------------
   function setHighlight(color) {
     var key = root.selectedKey();
-    if (!key) return;
-    var highlights = Object.assign({}, root.library.highlights);
-    if (color === 0) delete highlights[key];
+    if (!key) { root.say("Select a verse first: j or a click"); return; }
+    var highlights = Object.assign({}, root.store.highlights);
+    if (color === 0 || highlights[key] === color) delete highlights[key];
     else highlights[key] = color;
-    root.library = Object.assign({}, root.library, { highlights: highlights });
-    root.saveSoon();
+    root.update({ highlights: highlights });
   }
 
   function toggleBookmark() {
     var key = root.selectedKey();
-    if (!key) return;
-    var bookmarks = Object.assign({}, root.library.bookmarks);
+    if (!key) { root.say("Select a verse first: j or a click"); return; }
+    var bookmarks = Object.assign({}, root.store.bookmarks);
     if (bookmarks[key]) delete bookmarks[key];
     else bookmarks[key] = Date.now();
-    root.library = Object.assign({}, root.library, { bookmarks: bookmarks });
-    root.notice = bookmarks[key] ? "Bookmarked " + Model.referenceLabel(root.book, root.chapter, root.selectedVerse) : "Bookmark removed";
-    noticeTimer.restart();
-    root.saveSoon();
+    root.update({ bookmarks: bookmarks });
+    root.say(bookmarks[key] ? "Bookmarked " + root.selectedReference : "Bookmark removed");
   }
 
   function startNote() {
-    if (!root.selectedVerse) return;
+    if (!root.selectedVerse) { root.say("Select a verse first: j or a click"); return; }
     root.editingNote = true;
     Qt.callLater(function() {
-      noteField.text = root.library.notes[root.selectedKey()] || "";
+      noteField.text = root.store.notes[root.selectedKey()] || "";
       noteField.forceActiveFocus();
       noteField.selectAll();
     });
@@ -474,66 +598,77 @@ Panel {
 
   function cancelNote() {
     root.editingNote = false;
-    Qt.callLater(function() { catcher.forceActiveFocus(); });
+    root.focusKeys();
   }
 
   function commitNote() {
     var key = root.selectedKey();
     if (!key) return;
-    var notes = Object.assign({}, root.library.notes);
+    var notes = Object.assign({}, root.store.notes);
     if (noteField.text.trim() === "") delete notes[key];
     else notes[key] = noteField.text.trim();
-    root.library = Object.assign({}, root.library, { notes: notes });
+    root.update({ notes: notes });
     root.editingNote = false;
-    root.notice = "Note saved";
-    noticeTimer.restart();
-    root.saveSoon();
-    Qt.callLater(function() { catcher.forceActiveFocus(); });
+    root.say(notes[key] ? "Note saved" : "Note removed");
+    root.focusKeys();
   }
 
   function copyVerse() {
     var verse = root.selectedVerseData();
-    if (!verse) return;
-    var reference = Model.referenceLabel(root.book, root.chapter, root.selectedVerse, verse[1]);
+    if (!verse) { root.say("Select a verse first: j or a click"); return; }
+    var reference = Model.referenceLabel(root.translation, root.book, root.chapter, root.selectedVerse, verse[1]);
     copyProc.command = ["wl-copy", Model.plainText(verse) + " (" + reference + ")"];
     copyProc.running = true;
-    root.notice = "Copied " + reference;
-    noticeTimer.restart();
+    root.say("Copied " + reference);
+  }
+
+  function copyReference() {
+    copyProc.command = ["wl-copy", root.selectedVerse > 0 ? root.selectedReference : root.chapterTitle];
+    copyProc.running = true;
   }
 
   function toggleRedLetters() {
-    root.library = Object.assign({}, root.library, { redLetters: root.library.redLetters === false });
+    root.update({ redLetters: root.store.redLetters !== true });
     root.rebuild();
-    root.saveSoon();
+    root.say(root.store.redLetters ? "Words of Christ in red" : "Words of Christ in black");
   }
 
   function adjustFont(delta) {
-    var size = Model.clamp((root.library.fontSize || 18) + delta, 14, 30);
-    if (size === root.library.fontSize) return;
-    root.library = Object.assign({}, root.library, { fontSize: size });
-    root.saveSoon();
+    var size = Model.clamp((root.store.fontSize || 18) + delta, 14, 30);
+    if (size === root.store.fontSize) return;
+    root.update({ fontSize: size });
   }
 
   // ---- Fullscreen ------------------------------------------------------
   // The card and the full-screen reader are the same panel at two sizes, so
-  // everything here (position, highlights, search, notes) survives the move.
+  // everything here (place, page, selection, marks) survives the move.
   function toggleFullscreen(force) {
     var next = force === undefined ? !root.fullscreen : force === true;
     if (next === root.fullscreen) return;
     root.fullscreen = next;
-    root.library = Object.assign({}, root.library, { fullscreen: next });
-    root.saveSoon();
-    Qt.callLater(function() { catcher.forceActiveFocus(); });
+    root.update({ fullscreen: next });
+    root.focusKeys();
+  }
+
+  // Out of the way at once, from any view. The bar mark brings the reader
+  // back as it was left; `asCard` also drops full screen, so it comes back as
+  // the card.
+  function hide(asCard) {
+    if (asCard === true && root.fullscreen) {
+      root.fullscreen = false;
+      root.update({ fullscreen: false });
+    }
+    root.close();
   }
 
   // ---- Share -----------------------------------------------------------
   // A verse as an image card or a line of text. Everything is local: the card
   // is drawn by the panel, saved under the cache dir and handed to the
   // clipboard, so sharing never touches the network.
-  function shareVerse() {
+  readonly property var shared: {
     var row = root.selectedVerseData();
     return {
-      reference: Model.referenceLabel(root.book, root.chapter, root.selectedVerse || 0, row ? row[1] : 0),
+      reference: Model.referenceLabel(root.translation, root.book, root.chapter, root.selectedVerse || 0, row ? row[1] : 0),
       body: row ? Model.plainText(row) : "",
       translation: Model.translationAbbrev(root.translationId)
     };
@@ -541,32 +676,29 @@ Panel {
 
   function openShare() {
     if (!root.selectedVerse) {
-      for (var i = 0; i < root.chapterItems.length; i++) {
-        if (root.chapterItems[i].type === "verse") { root.selectedVerse = root.chapterItems[i].number; break; }
-      }
+      var first = pages.firstVerseShowing();
+      if (first > 0) root.selectVerse(first);
     }
-    root.mode = "share";
-    Qt.callLater(function() { catcher.forceActiveFocus(); });
+    if (!root.selectedVerse) return;
+    root.setMode("share");
   }
 
   function copyShareText() {
-    var shared = root.shareVerse();
+    var shared = root.shared;
     if (!shared.body) return;
     copyProc.command = ["wl-copy", shared.body + " (" + shared.reference + ", " + shared.translation + ")"];
     copyProc.running = true;
-    root.notice = "Verse copied";
-    noticeTimer.restart();
+    root.say("Verse copied");
   }
 
   function copyShareImage() {
-    var shared = root.shareVerse();
+    var shared = root.shared;
     if (!shared.body) return;
     var slug = shared.reference.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
     var path = root.shareDir + "/" + (slug === "" ? "verse" : slug) + ".png";
-    shareCardGrab.grabToImage(function(result) {
+    shareView.grab(function(result) {
       if (!result || !result.saveToFile(path)) {
-        root.notice = "Could not draw the card";
-        noticeTimer.restart();
+        root.say("Could not draw the card");
         return;
       }
       imageCopy.command = ["sh", "-c", "wl-copy --type image/png < '" + path + "'"];
@@ -574,11 +706,12 @@ Panel {
     });
   }
 
-  // ---- Daily passage ---------------------------------------------------
-  // One passage a day: the first time the reader opens on a new local date it
-  // lands there, and every later open that day goes back to the reader's own
-  // place. Model.dailyReference seeds the pick from the date, and the date and
-  // passage are kept in dailyPath so every bar instance agrees on both.
+  // ---- Verse of the day ------------------------------------------------
+  // One verse a day. The first time the reader opens on a new local date it
+  // is shown as a page of its own, over the reader's place and not instead of
+  // it. The date and the verse are kept in dailyPath so every bar instance
+  // agrees, "Another verse" included; later that day the header's sun brings
+  // it back.
   FileView {
     id: dailyFile
     path: root.dailyPath
@@ -589,21 +722,29 @@ Panel {
   }
 
   function applyDailyFile() {
-    var saved = null;
-    try { saved = JSON.parse(dailyFile.text()); } catch (e) { saved = null; }
-    var next = { date: "", book: -1, chapter: 0, verse: 0 };
-    if (saved && typeof saved === "object") {
-      next.date = typeof saved.date === "string" ? saved.date : "";
-      next.book = parseInt(saved.book, 10);
-      next.chapter = parseInt(saved.chapter, 10);
-      next.verse = parseInt(saved.verse, 10) || 0;
-    }
+    var raw = null;
+    try { raw = JSON.parse(dailyFile.text()); } catch (e) { raw = null; }
+    var next = Model.migrateDaily(raw);
+    next.roll = raw && typeof raw === "object" ? (parseInt(raw.roll, 10) || 0) : 0;
+    if (!Model.canonBook(next.book)) next = { date: "", book: "", chapter: 0, verse: 0, roll: 0 };
     root.daily = next;
+    // A file that numbered its book is rewritten with the book's id.
+    if (raw && typeof raw === "object" && typeof raw.book === "number" && next.book) {
+      if (root.used) root.writeDaily(next);
+      else root.dailyStale = true;
+    }
+    if (root.mode === "daily") root.refreshReading();
     if (root.opened) root.ensureDaily();
   }
 
+  function writeDaily(next) {
+    root.daily = next;
+    root.dailyStale = false;
+    dailyFile.setText(JSON.stringify({ date: next.date, book: next.book, chapter: next.chapter, verse: next.verse, roll: next.roll || 0 }, null, 2) + "\n");
+  }
+
   function checkDaily() {
-    if (root.daily.date === Model.dateKey(new Date())) return;
+    if (!root.stateLoaded || root.daily.date === Model.dateKey(new Date())) return;
     root.dailyPending = true;
     root.ensureDaily();
   }
@@ -616,148 +757,198 @@ Panel {
     }
     var today = Model.dateKey(new Date());
     root.dailyPending = false;
-    if (root.daily.date === today) {
-      // Another bar instance opened first and already chose today's passage.
-      root.goTo(root.daily.book, root.daily.chapter, root.daily.verse);
-      return;
+    if (root.daily.date !== today) {
+      var pick = Model.dailyReference(root.translation, new Date());
+      if (!pick) return;
+      root.writeDaily({ date: today, book: pick.book, chapter: pick.chapter, verse: pick.verse, roll: 0 });
     }
-    var pick = Model.dailyReference(root.translation, new Date());
-    root.daily = { date: today, book: pick.book, chapter: pick.chapter, verse: pick.verse };
-    dailyFile.setText(JSON.stringify(root.daily, null, 2) + "\n");
-    root.goTo(pick.book, pick.chapter, pick.verse);
-    root.notice = "Today: " + Model.referenceLabel(pick.book, pick.chapter, pick.verse);
-    noticeTimer.restart();
+    root.showDaily();
   }
+
+  // The saved verse in the open translation; where that translation does not
+  // print the book, the verse the date gives it instead.
+  function refreshReading() {
+    if (!root.translation) { root.reading = null; return; }
+    var today = Model.dateKey(new Date());
+    var reading = root.daily.date === today ? Model.readingAt(root.translation, root.daily, today) : null;
+    root.reading = reading || Model.dailyReading(root.translation, new Date());
+  }
+
+  function showDaily() {
+    if (!root.translation) return;
+    root.refreshReading();
+    if (!root.reading) return;
+    dailyCard.cursor = 0;
+    root.setMode("daily");
+  }
+
+  function anotherDaily() {
+    if (!root.translation) return;
+    var today = Model.dateKey(new Date());
+    var roll = root.daily.date === today ? (root.daily.roll || 0) : 0;
+    var next = Model.anotherReference(root.translation, today, roll, root.reading || root.daily);
+    if (!next) return;
+    root.writeDaily({ date: today, book: next.book, chapter: next.chapter, verse: next.verse, roll: next.roll });
+    root.refreshReading();
+  }
+
+  function readDaily() {
+    var reading = root.reading;
+    if (!reading) return;
+    root.goTo(reading.book, reading.chapter, reading.verse);
+  }
+
+  readonly property string todayLabel: new Date().toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "dddd, d MMMM")
 
   // ---- Modes -----------------------------------------------------------
+  function focusKeys() {
+    Qt.callLater(function() { catcher.forceActiveFocus(); });
+  }
+
+  function setMode(next) {
+    root.menuOpen = false;
+    root.editingNote = false;
+    root.mode = next;
+    if (next !== "library" && next !== "search") root.focusKeys();
+  }
+
+  function toggleMode(next) {
+    if (root.mode === next) { root.setMode("read"); return; }
+    if (next === "stats") root.refreshStats();
+    root.setMode(next);
+  }
+
+  function openLibrary(jump) {
+    root.setMode("library");
+    libraryView.show(jump === true);
+  }
+
   function openSearch() {
-    root.mode = "search";
-    root.query = "";
-    root.results = [];
-    root.resultIndex = 0;
-    Qt.callLater(function() {
-      searchField.text = "";
-      searchField.forceActiveFocus();
-    });
+    root.setMode("search");
+    Qt.callLater(searchView.show);
   }
 
-  function runSearch() {
-    if (!root.translation || !root.query) { root.results = []; return; }
-    root.results = Model.search(root.searchIndexFor(root.translation), root.query, root.htmlOptions, 80);
-    root.resultIndex = 0;
+  function openMenu() {
+    translationMenu.show();
+    root.menuOpen = true;
+    root.focusKeys();
   }
 
-  function openResult(index) {
-    if (!root.results.length) return;
-    root.resultIndex = Model.clamp(index, 0, root.results.length - 1);
-    var hit = root.results[root.resultIndex];
-    root.goTo(hit.book, hit.chapter, hit.number);
-  }
-
-  function moveResult(delta) {
-    if (!root.results.length) return;
-    root.resultIndex = (root.resultIndex + delta + root.results.length) % root.results.length;
-    resultsList.positionViewAtIndex(root.resultIndex, ListView.Containing);
-  }
-
-  function openJump() {
-    root.mode = "jump";
-    root.jumpRef = null;
-    root.jumpPreview = "";
-    Qt.callLater(function() {
-      jumpField.text = "";
-      jumpField.forceActiveFocus();
-    });
-  }
-
-  function updateJump() {
-    root.jumpRef = Model.parseReference(jumpField.text, root.book);
-    root.jumpPreview = root.jumpRef
-      ? Model.referenceLabel(root.jumpRef.book, root.jumpRef.chapter, root.jumpRef.verse, root.jumpRef.end)
-      : "";
-  }
-
-  function confirmJump() {
-    if (!root.jumpRef) return;
-    root.goTo(root.jumpRef.book, root.jumpRef.chapter, root.jumpRef.verse);
-  }
-
-  function openBooks() {
-    root.mode = "books";
-    root.pickerBook = root.book;
-    Qt.callLater(function() {
-      booksList.positionViewAtIndex(root.pickerBook, ListView.Containing);
-      catcher.forceActiveFocus();
-    });
+  function say(text) {
+    root.notice = text;
+    noticeTimer.restart();
   }
 
   function back() {
     if (root.editingNote) { root.cancelNote(); return; }
+    if (root.menuOpen) { root.menuOpen = false; return; }
+    if (root.mode === "library") { libraryView.back(); return; }
+    if (root.mode !== "read") { root.setMode("read"); return; }
     if (root.fullscreen) { root.toggleFullscreen(false); return; }
-    if (root.mode !== "read") {
-      root.mode = "read";
-      root.editingNote = false;
-      Qt.callLater(function() { catcher.forceActiveFocus(); });
-      return;
-    }
     root.close();
   }
 
   function handleMove(dx, dy) {
-    if (root.mode === "search") { if (dy) root.moveResult(dy); return; }
-    if (root.mode === "books") {
-      if (dy) root.pickerBook = Model.clamp(root.pickerBook + dy, 0, Model.BOOKS.length - 1);
-      return;
-    }
-    if (root.mode === "stats") {
-      if (dy) statsFlickable.contentY = Model.clamp(statsFlickable.contentY + dy * Style.space(48), 0,
-        Math.max(0, statsFlickable.contentHeight - statsFlickable.height));
-      return;
-    }
-    if (root.mode !== "read") return;
-    if (dy) root.moveSelection(dy);
-    if (dx) root.stepChapter(dx);
+    if (root.menuOpen) { translationMenu.move(dy || dx); return; }
+    if (root.mode === "read") {
+      if (dy) root.moveSelection(dy);
+      if (dx) root.turnPage(dx);
+    } else if (root.mode === "daily") dailyCard.move(dx || dy);
+    else if (root.mode === "library") libraryView.move(dx, dy);
+    else if (root.mode === "search") searchView.move(dy);
+    else if (root.mode === "stats") activityView.scroll(dy);
+  }
+
+  function handleReturn() {
+    if (root.menuOpen) translationMenu.activate();
+    else if (root.mode === "read") { if (root.selectedVerse > 0) root.copyVerse(); }
+    else if (root.mode === "daily") dailyCard.activate();
+    else if (root.mode === "library") libraryView.activate();
+    else if (root.mode === "search") searchView.open(searchView.cursor);
+    else if (root.mode === "share") root.copyShareImage();
+  }
+
+  function handleSpace(modifiers) {
+    if (root.menuOpen) translationMenu.activate();
+    else if (root.mode === "read") root.turnPage(modifiers & Qt.ShiftModifier ? -1 : 1);
+    else if (root.mode === "daily") dailyCard.activate();
+    else if (root.mode === "library") libraryView.activate();
   }
 
   function handleText(text) {
+    var key = text.toLowerCase();
+    if (root.menuOpen) {
+      if (key === "t") translationMenu.move(text === "T" ? -1 : 1);
+      return;
+    }
+    if (root.mode === "library") { libraryView.typed(text); return; }
+    if (root.mode === "daily") {
+      if (key === "a") root.anotherDaily();
+      else if (key === "d") root.setMode("read");
+      else if (key === "f") root.toggleFullscreen();
+      return;
+    }
     if (root.mode === "share") {
-      if (text === "t" || text === "T") root.copyShareText();
+      if (key === "t") root.copyShareText();
+      else if (key === "i") root.setMode("read");
+      else if (key === "f") root.toggleFullscreen();
+      return;
+    }
+    if (root.mode === "stats" || root.mode === "keys") {
+      if (key === "s" || key === "?") root.toggleMode(key === "s" ? "stats" : "keys");
+      else if (key === "f") root.toggleFullscreen();
       return;
     }
     if (root.mode !== "read") return;
-    if (text === "g" || text === "G") root.openJump();
-    else if (text === "c" || text === "C") root.openBooks();
-    else if (text === "s" || text === "S") root.openStats();
-    else if (text === "/" || text === "?") root.openSearch();
-    else if (text === "t" || text === "T") root.cycleTranslation();
-    else if (text === "b" || text === "B") root.toggleBookmark();
-    else if (text === "n" || text === "N") root.startNote();
-    else if (text === "y" || text === "Y") root.copyVerse();
-    else if (text === "r" || text === "R") root.toggleRedLetters();
-    else if (text === "f" || text === "F") root.toggleFullscreen();
-    else if (text === "i" || text === "I") root.openShare();
+    if (key === "g") root.openLibrary(true);
+    else if (key === "c") root.openLibrary(false);
+    else if (key === "s") root.toggleMode("stats");
+    else if (text === "/") root.openSearch();
+    else if (text === "?") root.toggleMode("keys");
+    else if (key === "d") root.showDaily();
+    else if (text === "t") root.cycleTranslation(1);
+    else if (text === "T") root.openMenu();
+    else if (key === "b") root.toggleBookmark();
+    else if (key === "n") root.startNote();
+    else if (key === "y") root.copyVerse();
+    else if (key === "r") root.toggleRedLetters();
+    else if (key === "f") root.toggleFullscreen();
+    else if (key === "i") root.openShare();
     else if (text === "+" || text === "=") root.adjustFont(1);
     else if (text === "-" || text === "_") root.adjustFont(-1);
     else if (text === "[") root.stepChapter(-1);
     else if (text === "]") root.stepChapter(1);
+    else if (text === "{") root.stepBook(-1);
+    else if (text === "}") root.stepBook(1);
     else if (text >= "1" && text <= "6") root.setHighlight(parseInt(text, 10));
     else if (text === "0") root.setHighlight(0);
+    else if (text === "\b" || text === "\u007f") root.goBack();
+  }
+
+  // Keys the catcher has no name for.
+  function handleKey(event) {
+    if (root.mode !== "read" || root.menuOpen) return;
+    if (event.key === Qt.Key_PageDown) { root.turnPage(1); event.accepted = true; }
+    else if (event.key === Qt.Key_PageUp) { root.turnPage(-1); event.accepted = true; }
+    else if (event.key === Qt.Key_Home) { pages.showPage(0); event.accepted = true; }
+    else if (event.key === Qt.Key_End) { pages.showPage(pages.pageCount - 1); event.accepted = true; }
   }
 
   // ---- Bar lifecycle ---------------------------------------------------
   onOpenedChanged: {
     if (root.opened) {
-      root.fullscreen = root.library.fullscreen === true;
+      root.used = true;
+      if (root.dailyStale && root.daily.book) root.writeDaily(root.daily);
+      root.fullscreen = root.store.fullscreen === true;
       root.ensureTranslation();
       root.recordChapter();
       root.checkDaily();
-      Qt.callLater(function() {
-        catcher.forceActiveFocus();
-        if (root.mode === "read" && root.selectedVerse > 0) root.scrollToVerse(root.selectedVerse);
-      });
+      root.focusKeys();
     } else {
       root.editingNote = false;
+      root.menuOpen = false;
       root.mode = "read";
+      root.notice = "";
       root.saveState();
       root.saveActivity();
     }
@@ -775,31 +966,114 @@ Panel {
     dailyFile.reload();
   }
 
-  Timer { id: noticeTimer; interval: 1600; onTriggered: root.notice = "" }
+  Timer { id: noticeTimer; interval: 2200; onTriggered: root.notice = "" }
 
   Process { id: copyProc }
 
   Process {
     id: imageCopy
-    onExited: function(code) {
-      root.notice = code === 0 ? "Verse card copied" : "wl-copy could not take the image";
-      noticeTimer.restart();
-    }
+    onExited: function(code) { root.say(code === 0 ? "Verse card copied" : "wl-copy could not take the image") }
   }
 
   FontLoader { id: literata; source: Qt.resolvedUrl("fonts/Literata.ttf") }
   FontLoader { id: literataItalic; source: Qt.resolvedUrl("fonts/Literata-Italic.ttf") }
 
-  // The bar mark. Left click opens the reader.
+  // The bar mark. Left click opens the reader; middle click copies the
+  // reference the reader is on.
   BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    foreground: root.fg
-    tooltipText: "Bible — " + Model.referenceLabel(root.book, root.chapter, root.selectedVerse)
-    text: "\uf02d"
+    foreground: root.barForeground
+    tooltipText: "Bible · " + (root.selectedVerse > 0 ? root.selectedReference : root.chapterTitle)
+    text: ""
     onPressed: function(button) {
       if (button === Qt.LeftButton) root.toggle();
+      else if (button === Qt.MiddleButton) root.copyReference();
+    }
+  }
+
+  // ---- Small parts of the chrome -------------------------------------
+  component ToolButton: PanelActionButton {
+    property bool lit: false
+    foreground: lit ? theme.accent : theme.soft
+    hoverColor: theme.strong
+    fontFamily: theme.ui
+    hasCursor: lit
+  }
+
+  // The window's own controls, a size up from the tools so they are easy to hit.
+  component WindowButton: PanelActionButton {
+    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+    size: Style.space(34)
+    foreground: theme.soft
+    hoverColor: theme.strong
+    fontFamily: theme.ui
+  }
+
+  // The chapter before or after, by name.
+  component ChapterLink: Item {
+    id: link
+
+    property var target: null
+    property int direction: 1
+    readonly property string label: target ? Model.chapterLabel(root.translation, target.book, target.chapter) : ""
+
+    visible: target !== null
+    width: linkRow.implicitWidth + Style.space(16)
+    height: Style.space(26)
+
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.cornerRadius
+      color: linkMouse.containsMouse ? theme.hover : "transparent"
+    }
+
+    Row {
+      id: linkRow
+      anchors.centerIn: parent
+      spacing: Style.space(7)
+      layoutDirection: link.direction < 0 ? Qt.LeftToRight : Qt.RightToLeft
+
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: link.direction < 0 ? "‹" : "›"
+        color: linkMouse.containsMouse ? theme.strong : theme.muted
+        font.family: theme.serif
+        font.pixelSize: Style.font.heading
+      }
+
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: link.label
+        color: linkMouse.containsMouse ? theme.strong : theme.soft
+        font.family: theme.serif
+        font.italic: true
+        font.pixelSize: Style.font.subtitle
+      }
+    }
+
+    MouseArea {
+      id: linkMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: root.stepChapter(link.direction)
+    }
+  }
+
+  // A view that takes over the page: it appears, and goes without ceremony.
+  component Stage: Item {
+    property string name: ""
+    readonly property bool current: root.mode === name
+    anchors.fill: parent
+    visible: opacity > 0
+    opacity: current ? 1 : 0
+    Behavior on opacity {
+      enabled: parent.visible
+      NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic }
     }
   }
 
@@ -823,1095 +1097,619 @@ Panel {
 
     Rectangle {
       anchors.fill: parent
-      color: root.surface
+      color: theme.paper
       radius: Style.cornerRadius
     }
 
     Item {
-      id: keyCatcher
+      id: keyRoot
       anchors.fill: parent
-      focus: true
+      Keys.onPressed: function(event) { root.handleKey(event) }
 
       PanelKeyCatcher {
         id: catcher
         anchors.fill: parent
-        blocked: searchField.activeFocus || jumpField.activeFocus || noteField.activeFocus
+        blocked: noteField.activeFocus || libraryView.editing || searchView.editing
+        property bool returned: false
         onMoveRequested: function(dx, dy) { root.handleMove(dx, dy) }
         onCloseRequested: root.back()
-        onReturnRequested: {
-          if (root.mode === "share") root.copyShareImage();
-          else if (root.mode === "search") root.openResult(root.resultIndex);
-          else if (root.mode === "jump") root.confirmJump();
-          else if (root.mode === "read" && root.selectedVerse > 0) root.copyVerse();
+        // Return announces itself twice, as a return and as an activation.
+        onReturnRequested: { returned = true; root.handleReturn(); }
+        onActivateRequested: function(modifiers) {
+          if (returned) { returned = false; return; }
+          root.handleSpace(modifiers);
         }
-        onTabRequested: function(direction) { root.switchPanel(direction) }
+        onTabRequested: function(direction) {
+          if (root.mode === "daily") dailyCard.move(direction);
+          else if (root.mode === "library") libraryView.focusList();
+          else if (root.mode === "read" && !root.menuOpen) root.switchPanel(direction);
+        }
         onTextKey: function(text) { root.handleText(text) }
       }
 
-      Timer {
-        id: searchDebounce
-        interval: 120
-        onTriggered: root.runSearch()
-      }
-
-      // ---- Header ------------------------------------------------------
+      // In full screen the chrome keeps to a column around the pages.
       Item {
-        id: header
-        height: Style.space(92)
-        anchors { left: parent.left; right: parent.right; top: parent.top }
+        id: frame
+        width: Math.min(parent.width, Style.space(1560))
+        height: parent.height
+        anchors.horizontalCenter: parent.horizontalCenter
 
+        readonly property int margin: Style.space(root.fullscreen ? 28 : 20)
+
+        // ---- Header: where you are, and the tools ----------------------
         Item {
-          id: titleRow
-          height: Style.space(54)
+          id: header
+          height: Style.space(root.fullscreen ? 68 : 56)
           anchors { left: parent.left; right: parent.right; top: parent.top }
 
-          Row {
+          Item {
+            id: placeBlock
             anchors.left: parent.left
-            anchors.leftMargin: root.gutter
+            anchors.leftMargin: frame.margin - Style.space(8)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(2)
-
-            PanelActionButton {
-              id: prevButton
-              iconText: "󰅁"
-              tooltipText: "Previous chapter"
-              foreground: root.fg
-              fontFamily: root.uiFont
-              onClicked: root.stepChapter(-1)
-            }
-
-            Item {
-              width: title.implicitWidth + Style.space(8)
-              // The row top-aligns its children, so the title takes the same
-              // height as the chevrons: then the text's middle and every icon
-              // beside it share one line instead of the text sitting lower.
-              height: prevButton.height
-
-              Text {
-                id: title
-                anchors.centerIn: parent
-                text: Model.chapterLabel(root.book, root.chapter)
-                color: root.fg
-                font.family: root.serif
-                font.pixelSize: Style.font.title
-                font.bold: true
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.openBooks()
-              }
-            }
-
-            PanelActionButton {
-              iconText: "󰅂"
-              tooltipText: "Next chapter"
-              foreground: root.fg
-              fontFamily: root.uiFont
-              onClicked: root.stepChapter(1)
-            }
-          }
-
-          PanelActionButton {
-            id: searchButton
-            anchors.right: parent.right
-            anchors.rightMargin: root.gutter
-            anchors.verticalCenter: parent.verticalCenter
-            iconText: "󰍉"
-            tooltipText: "Search (/)"
-            foreground: root.fg
-            fontFamily: root.uiFont
-            onClicked: root.openSearch()
-          }
-
-          PanelActionButton {
-            id: statsButton
-            anchors.right: searchButton.left
-            anchors.verticalCenter: parent.verticalCenter
-            iconText: "▦"
-            tooltipText: "Reading activity (s)"
-            foreground: root.fg
-            fontFamily: root.uiFont
-            onClicked: root.openStats()
-          }
-
-          PanelActionButton {
-            anchors.right: statsButton.left
-            anchors.verticalCenter: parent.verticalCenter
-            iconText: root.fullscreen ? "󰊔" : "󰊓"
-            tooltipText: root.fullscreen ? "Back to the card (f)" : "Fullscreen (f)"
-            foreground: root.fg
-            fontFamily: root.uiFont
-            onClicked: root.toggleFullscreen()
-          }
-        }
-
-        Row {
-          id: translationRow
-          height: Style.space(30)
-          anchors {
-            left: parent.left
-            right: parent.right
-            top: titleRow.bottom
-          }
-          anchors.leftMargin: root.gutter
-          anchors.rightMargin: root.gutter
-          spacing: Style.space(2)
-
-          Repeater {
-            model: Model.TRANSLATIONS
-
-            Rectangle {
-              required property var modelData
-              width: label.implicitWidth + Style.space(10)
-              height: Style.space(22)
-              y: Math.round((translationRow.height - height) / 2)
-              radius: Style.cornerRadius
-              color: root.translationId === modelData.id
-                ? Util.alpha(root.accent, 0.18)
-                : (translationMouse.containsMouse ? Util.alpha(root.fg, 0.06) : "transparent")
-
-              Text {
-                id: label
-                anchors.centerIn: parent
-                text: modelData.abbrev
-                color: root.translationId === modelData.id ? root.accent : Qt.darker(root.fg, 1.35)
-                font.family: root.uiFont
-                font.pixelSize: Style.font.caption
-                font.letterSpacing: 0.5
-              }
-
-              MouseArea {
-                id: translationMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.switchTranslation(modelData.id)
-              }
-            }
-          }
-        }
-
-        Rectangle {
-          anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-          height: Style.spacing.hairline
-          color: root.fg
-          opacity: 0.12
-        }
-      }
-
-      // ---- Reader ------------------------------------------------------
-      Item {
-        id: contentArea
-        anchors {
-          left: parent.left
-          right: parent.right
-          top: header.bottom
-          bottom: footer.top
-        }
-
-        ListView {
-          id: verseList
-          anchors.fill: parent
-          anchors.leftMargin: root.readingInset
-          anchors.rightMargin: root.readingInset
-          anchors.topMargin: Style.space(8)
-          anchors.bottomMargin: Style.space(8)
-          clip: true
-          model: root.chapterItems
-          spacing: Style.space(2)
-          boundsBehavior: Flickable.StopAtBounds
-          cacheBuffer: 900
-          visible: root.mode === "read"
-
-          delegate: Item {
-            id: row
-            required property var modelData
-            required property int index
-            width: verseList.width
-            height: modelData.type === "heading"
-              ? headingText.height + Style.space(14)
-              : Math.max(bodyText.height, numberText.height) + Style.space(6)
-            readonly property bool isVerse: modelData.type === "verse"
-            readonly property string key: isVerse ? Model.verseKey(root.book, root.chapter, modelData.number) : ""
-            readonly property int highlight: isVerse ? (root.library.highlights[key] || 0) : 0
-            readonly property bool selected: isVerse && root.selectedVerse === modelData.number
+            width: Math.min(Math.max(eyebrow.implicitWidth, titleRow.implicitWidth) + Style.space(16), tools.x - Style.space(24))
+            height: Style.space(42)
 
             Rectangle {
               anchors.fill: parent
               radius: Style.cornerRadius
-              color: row.selected
-                ? Util.alpha(root.accent, 0.10)
-                : (row.highlight > 0 ? Util.alpha(root.highlightColor(row.highlight), 0.18) : "transparent")
+              color: placeMouse.containsMouse ? theme.wash : "transparent"
             }
 
-            Rectangle {
-              visible: row.selected
-              anchors.left: parent.left
-              anchors.top: parent.top
-              anchors.bottom: parent.bottom
-              width: Math.max(1, Style.space(2))
-              color: root.accent
+            Caps {
+              id: eyebrow
+              x: Style.space(8)
+              y: Style.space(4)
+              width: parent.width - Style.space(16)
+              text: {
+                if (root.mode === "library") return "Library";
+                if (root.mode === "search") return "Search";
+                if (root.mode === "daily") return "Verse of the day";
+                if (root.mode === "stats") return "Reading activity";
+                if (root.mode === "share") return "Share a verse";
+                if (root.mode === "keys") return "Keys";
+                return Model.bookContext(root.book).label;
+              }
+              color: theme.muted
+              font.family: theme.ui
             }
 
-            Text {
-              id: numberText
-              visible: row.isVerse
-              width: Style.space(30)
-              anchors.left: parent.left
-              anchors.leftMargin: Style.space(2)
-              anchors.top: parent.top
-              anchors.topMargin: Style.space(4)
-              horizontalAlignment: Text.AlignRight
-              text: row.isVerse ? (modelData.end !== modelData.number ? modelData.number + "-" + modelData.end : modelData.number) : ""
-              color: row.highlight > 0 ? Qt.darker(root.highlightColor(row.highlight), 1.15) : root.muted
-              font.family: root.uiFont
-              font.pixelSize: Math.max(9, Math.round(root.library.fontSize * 0.58))
-              font.bold: row.selected
-            }
+            Row {
+              id: titleRow
+              x: Style.space(8)
+              y: Style.space(18)
+              spacing: Style.space(7)
 
-            Text {
-              id: bodyText
-              visible: row.isVerse
-              x: Style.space(40)
-              width: parent.width - x - Style.space(24)
-              textFormat: Text.RichText
-              text: row.isVerse ? modelData.html : ""
-              color: root.fg
-              linkColor: root.accent
-              font.family: root.serif
-              font.pixelSize: root.library.fontSize
-              lineHeight: 1.35
-              wrapMode: Text.WordWrap
-            }
+              Text {
+                id: titleText
+                textFormat: Text.PlainText
+                text: root.chapterTitle
+                color: theme.strong
+                font.family: theme.serif
+                font.pixelSize: Style.font.heading + 1
+                font.weight: Font.DemiBold
+                font.features: ({ "lnum": 1 })
+              }
 
-            Text {
-              visible: row.isVerse === true && row.key !== "" && (root.library.bookmarks[row.key] !== undefined || root.library.notes[row.key] !== undefined)
-              anchors.right: parent.right
-              anchors.rightMargin: Style.space(4)
-              anchors.top: parent.top
-              anchors.topMargin: Style.space(4)
-              text: row.isVerse
-                ? ((root.library.bookmarks[row.key] ? "\uf02e" : "") + (root.library.notes[row.key] ? "  \uf040" : ""))
-                : ""
-              color: root.accent
-              font.family: root.uiFont
-              font.pixelSize: Style.font.caption
-            }
-
-            Text {
-              id: headingText
-              visible: !row.isVerse
-              width: parent.width - Style.space(40)
-              x: Style.space(40)
-              text: row.isVerse ? "" : modelData.text
-              textFormat: Text.PlainText
-              color: modelData.level === 3 ? root.muted : root.fg
-              font.family: root.serif
-              font.pixelSize: modelData.level === 1 ? root.library.fontSize + 2 : root.library.fontSize
-              font.bold: modelData.level !== 3
-              font.italic: modelData.level === 3
-              font.capitalization: modelData.level === 1 ? Font.AllUppercase : Font.MixedCase
-              wrapMode: Text.WordWrap
-              topPadding: Style.space(10)
+              Text {
+                anchors.verticalCenter: titleText.verticalCenter
+                textFormat: Text.PlainText
+                text: ""
+                color: placeMouse.containsMouse ? theme.strong : theme.faint
+                font.family: theme.ui
+                font.pixelSize: Style.font.caption - 2
+              }
             }
 
             MouseArea {
+              id: placeMouse
               anchors.fill: parent
-              acceptedButtons: Qt.LeftButton
-              onClicked: if (row.isVerse) root.selectVerse(modelData.number)
-              onDoubleClicked: if (row.isVerse) { root.selectVerse(modelData.number); root.copyVerse(); }
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.mode === "library" ? root.setMode("read") : root.openLibrary(false)
             }
+
+            PanelToolTip {
+              visible: placeMouse.containsMouse && root.mode === "read"
+              text: "Library (c) · go to a reference (g)"
+              fontFamily: theme.ui
+            }
+          }
+
+          Row {
+            id: tools
+            anchors.right: parent.right
+            anchors.rightMargin: frame.margin - Style.space(4)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(2)
+
+            Pill {
+              id: translationPill
+              anchors.verticalCenter: parent.verticalCenter
+              theme: theme
+              quiet: true
+              text: Model.translationAbbrev(root.translationId)
+              hint: ""
+              current: root.menuOpen
+              onClicked: root.menuOpen ? root.menuOpen = false : root.openMenu()
+            }
+
+            Item { width: Style.space(6); height: 1 }
+
+            ToolButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: ""
+              tooltipText: "Verse of the day (d)"
+              lit: root.mode === "daily"
+              onClicked: root.mode === "daily" ? root.setMode("read") : root.showDaily()
+            }
+
+            ToolButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: ""
+              tooltipText: "Search (/)"
+              lit: root.mode === "search"
+              onClicked: root.mode === "search" ? root.setMode("read") : root.openSearch()
+            }
+
+            ToolButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: ""
+              tooltipText: "Library (c)"
+              lit: root.mode === "library"
+              onClicked: root.mode === "library" ? root.setMode("read") : root.openLibrary(false)
+            }
+
+            ToolButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: ""
+              tooltipText: "Reading activity (s)"
+              lit: root.mode === "stats"
+              onClicked: root.toggleMode("stats")
+            }
+
+            ToolButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: ""
+              tooltipText: "Keys (?)"
+              lit: root.mode === "keys"
+              onClicked: root.toggleMode("keys")
+            }
+
+            Item { width: Style.space(6); height: 1 }
+
+            Rectangle {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(1, Style.spacing.hairline)
+              height: Style.space(18)
+              color: theme.rule
+            }
+
+            Item { width: Style.space(4); height: 1 }
+
+            // The window: out of the way, a size up or down, and closed.
+            WindowButton {
+              iconText: ""
+              tooltipText: root.fullscreen ? "Minimize: hide now, come back full screen" : "Minimize: hide now, the bar mark brings it back"
+              onClicked: root.hide(false)
+            }
+
+            WindowButton {
+              iconText: root.fullscreen ? "" : ""
+              tooltipText: root.fullscreen ? "Restore to the card (f)" : "Full screen (f)"
+              onClicked: root.toggleFullscreen()
+            }
+
+            WindowButton {
+              visible: root.fullscreen
+              iconText: ""
+              tooltipText: "Close, and come back as the card"
+              onClicked: root.hide(true)
+            }
+          }
+
+          Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            anchors.leftMargin: frame.margin
+            anchors.rightMargin: frame.margin
+            height: Math.max(1, Style.spacing.hairline)
+            color: theme.rule
           }
         }
 
-        Text {
-          visible: root.loading && root.mode === "read"
-          anchors.centerIn: parent
-          text: "Loading " + Model.translationAbbrev(root.translationId) + "…"
-          color: root.muted
-          font.family: root.uiFont
-          font.pixelSize: Style.font.body
-        }
-
-        Text {
-          visible: root.loadError !== "" && root.mode === "read"
-          anchors.centerIn: parent
-          width: parent.width - root.gutter * 2
-          horizontalAlignment: Text.AlignHCenter
-          wrapMode: Text.WordWrap
-          text: root.loadError
-          color: root.urgent
-          font.family: root.uiFont
-          font.pixelSize: Style.font.body
-        }
-
-        // ---- Search ----------------------------------------------------
+        // ---- The page, and what can take its place ------------------------
         Item {
-          id: searchView
-          anchors.fill: parent
-          visible: root.mode === "search"
+          id: body
+          anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: footer.top }
 
-          Item {
-            id: searchBar
-            height: Style.space(54)
-            anchors { left: parent.left; right: parent.right; top: parent.top }
+          Stage {
+            name: "read"
 
-            TextField {
-              id: searchField
-              anchors.left: parent.left
-              anchors.leftMargin: root.gutter
-              anchors.right: countText.left
-              anchors.rightMargin: Style.space(12)
-              anchors.verticalCenter: parent.verticalCenter
-              placeholderText: "Search the Bible — \"exact phrase\", -exclude"
-              foreground: root.fg
-              font.family: root.uiFont
-              onTextChanged: { root.query = text; searchDebounce.restart(); }
-              Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Escape) { root.back(); event.accepted = true; }
-                else if (event.key === Qt.Key_Down) { root.moveResult(1); event.accepted = true; }
-                else if (event.key === Qt.Key_Up) { root.moveResult(-1); event.accepted = true; }
-                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.openResult(root.resultIndex); event.accepted = true; }
-              }
+            Pages {
+              id: pages
+              anchors.fill: parent
+              anchors.topMargin: Style.space(root.fullscreen ? 40 : 26)
+              anchors.bottomMargin: Style.space(root.fullscreen ? 18 : 8)
+              theme: theme
+              flow: root.flow
+              chapterKey: root.book + ":" + root.chapter
+              opener: root.chapter === Model.firstChapter(root.translation, root.book)
+              bookTitle: Model.bookName(root.translation, root.book)
+              eyebrow: Model.bookContext(root.book).label
+              chapterHead: root.singleChapter ? "" : (root.book === "psa" ? "Psalm " : "Chapter ") + root.chapter
+              fontSize: root.store.fontSize || 18
+              columns: root.fullscreen && width >= (root.store.fontSize || 18) * 70 + Style.space(100) ? 2 : 1
+              selectedVerse: root.selectedVerse
+              highlights: root.verseHighlights
+              bookmarks: root.verseBookmarks
+              notes: root.verseNotes
+              canGoBack: root.previousPlace !== null
+              canGoForward: root.nextPlace !== null
+              onVerseClicked: function(number) { root.selectVerse(root.selectedVerse === number ? 0 : number); root.focusKeys(); }
+              onVerseDoubleClicked: function(number) { root.selectVerse(number); root.copyVerse(); }
+              onTurnRequested: function(direction) { root.turnPage(direction) }
             }
 
             Text {
-              id: countText
-              anchors.right: parent.right
-              anchors.rightMargin: root.gutter
-              anchors.verticalCenter: parent.verticalCenter
-              text: root.query ? root.results.length + (root.results.length === 80 ? "+" : "") : ""
-              color: root.muted
-              font.family: root.uiFont
+              visible: root.loading || (root.loadError === "" && !pages.ready)
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: "Opening " + Model.translationName(root.translationId) + "…"
+              color: theme.muted
+              font.family: theme.serif
+              font.italic: true
+              font.pixelSize: Style.font.heading
+            }
+
+            Text {
+              visible: root.loadError !== ""
+              anchors.centerIn: parent
+              width: parent.width - frame.margin * 4
+              horizontalAlignment: Text.AlignHCenter
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: root.loadError
+              color: theme.strong
+              font.family: theme.ui
+              font.pixelSize: Style.font.body
+            }
+          }
+
+          Stage {
+            name: "daily"
+
+            DailyCard {
+              id: dailyCard
+              anchors.fill: parent
+              theme: theme
+              reading: root.reading
+              dateLabel: root.todayLabel
+              onReadRequested: root.readDaily()
+              onAnotherRequested: root.anotherDaily()
+              onDismissed: root.setMode("read")
+            }
+          }
+
+          Stage {
+            name: "library"
+
+            Library {
+              id: libraryView
+              anchors.fill: parent
+              theme: theme
+              translation: root.translation
+              currentBook: root.book
+              currentChapter: root.chapter
+              recent: root.store.recent || []
+              bookmarks: root.bookmarkList
+              seen: root.seenChapters
+              onOpened: function(book, chapter, verse) { root.goTo(book, chapter, verse) }
+              onDismissed: root.setMode("read")
+              onFocusGrid: root.focusKeys()
+            }
+          }
+
+          Stage {
+            name: "search"
+
+            SearchView {
+              id: searchView
+              anchors.fill: parent
+              theme: theme
+              translation: root.translation
+              bookId: root.book
+              options: root.htmlOptions
+              indexProvider: function() { return root.searchIndexFor(root.translation) }
+              onOpened: function(book, chapter, verse) { root.goTo(book, chapter, verse) }
+              onDismissed: root.setMode("read")
+            }
+          }
+
+          Stage {
+            name: "stats"
+
+            ActivityView {
+              id: activityView
+              anchors.fill: parent
+              theme: theme
+              view: root.statsView
+              trackingEnabled: root.trackingEnabled
+              forcedOff: root.trackingForcedOff
+              onTrackingToggled: root.toggleTracking()
+            }
+          }
+
+          Stage {
+            name: "share"
+
+            ShareView {
+              id: shareView
+              anchors.fill: parent
+              theme: theme
+              shared: root.shared
+              onImageRequested: root.copyShareImage()
+              onTextRequested: root.copyShareText()
+            }
+          }
+
+          Stage {
+            name: "keys"
+
+            KeysView {
+              anchors.fill: parent
+              theme: theme
+            }
+          }
+
+          // The translations, under the name that opens them.
+          MouseArea {
+            anchors.fill: parent
+            visible: root.menuOpen
+            onClicked: { root.menuOpen = false; root.focusKeys(); }
+          }
+
+          TranslationMenu {
+            id: translationMenu
+            visible: opacity > 0
+            opacity: root.menuOpen ? 1 : 0
+            scale: root.menuOpen ? 1 : 0.97
+            transformOrigin: Item.TopRight
+            anchors.right: parent.right
+            anchors.rightMargin: frame.margin
+            anchors.top: parent.top
+            anchors.topMargin: Style.space(6)
+            theme: theme
+            currentId: root.translationId
+            bookId: root.book
+            bookName: Model.bookName(root.translation, root.book)
+            onPicked: function(id) { root.pickTranslation(id) }
+
+            Behavior on opacity { NumberAnimation { duration: Style.duration(root.menuOpen ? 140 : 90); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+          }
+        }
+
+        // ---- Footer: the chapters either side, and the verse in hand -------
+        Item {
+          id: footer
+          height: Style.space(root.fullscreen ? 48 : 42)
+          anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+
+          Rectangle {
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            anchors.leftMargin: frame.margin
+            anchors.rightMargin: frame.margin
+            height: Math.max(1, Style.spacing.hairline)
+            color: theme.rule
+          }
+
+          ChapterLink {
+            id: previousLink
+            visible: root.mode === "read" && target !== null && !root.editingNote
+            anchors.left: parent.left
+            anchors.leftMargin: frame.margin - Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            target: root.previousPlace
+            direction: -1
+          }
+
+          ChapterLink {
+            id: nextLink
+            visible: root.mode === "read" && target !== null && !root.editingNote
+            anchors.right: parent.right
+            anchors.rightMargin: frame.margin - Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            target: root.nextPlace
+            direction: 1
+          }
+
+          Item {
+            id: middle
+            anchors.left: previousLink.visible ? previousLink.right : parent.left
+            anchors.right: nextLink.visible ? nextLink.left : parent.right
+            anchors.leftMargin: previousLink.visible ? Style.space(8) : frame.margin
+            anchors.rightMargin: nextLink.visible ? Style.space(8) : frame.margin
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+
+            readonly property bool verseTools: root.mode === "read" && root.selectedVerse > 0 && !root.editingNote && root.notice === ""
+
+            // Something just happened.
+            Text {
+              visible: root.notice !== "" && !root.editingNote
+              anchors.centerIn: parent
+              width: Math.min(implicitWidth, parent.width)
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: root.notice
+              color: theme.strong
+              font.family: theme.ui
               font.pixelSize: Style.font.bodySmall
             }
 
-            Rectangle {
-              anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-              height: Style.spacing.hairline
-              color: root.fg
-              opacity: 0.08
-            }
-          }
-
-          ListView {
-            id: resultsList
-            anchors { left: parent.left; right: parent.right; top: searchBar.bottom; bottom: parent.bottom }
-            anchors.leftMargin: root.gutter
-            anchors.rightMargin: root.gutter
-            clip: true
-            model: root.results
-            spacing: Style.space(2)
-            boundsBehavior: Flickable.StopAtBounds
-
-            delegate: Rectangle {
-              id: resultRow
-              required property var modelData
-              required property int index
-              width: resultsList.width
-              height: resultColumn.height + Style.space(16)
-              radius: Style.cornerRadius
-              color: index === root.resultIndex ? Util.alpha(root.accent, 0.10) : "transparent"
-
-              Column {
-                id: resultColumn
-                x: Style.space(10)
-                y: Style.space(8)
-                width: parent.width - Style.space(20)
-                spacing: Style.space(3)
-
-                Text {
-                  text: modelData.reference
-                  color: index === root.resultIndex ? root.accent : root.fg
-                  font.family: root.uiFont
-                  font.pixelSize: Style.font.bodySmall
-                  font.bold: true
-                }
-
-                Text {
-                  width: parent.width
-                  textFormat: Text.RichText
-                  text: modelData.snippet
-                  color: Qt.darker(root.fg, 1.2)
-                  font.family: root.serif
-                  font.pixelSize: Style.font.body
-                  wrapMode: Text.WordWrap
-                }
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: { root.resultIndex = index; root.openResult(index); }
-                onPositionChanged: root.resultIndex = index
-              }
-            }
-          }
-
-          Text {
-            visible: root.query !== "" && root.results.length === 0
-            anchors.centerIn: parent
-            text: "No verses match."
-            color: root.muted
-            font.family: root.uiFont
-            font.pixelSize: Style.font.body
-          }
-        }
-
-        // ---- Jump to reference ----------------------------------------
-        Item {
-          id: jumpView
-          anchors.fill: parent
-          visible: root.mode === "jump"
-
-          Column {
-            anchors.top: parent.top
-            anchors.topMargin: Style.space(28)
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width - root.gutter * 2, Style.space(520))
-            spacing: Style.space(10)
-
-            TextField {
-              id: jumpField
-              width: parent.width
-              placeholderText: "jn 3:16 · Rom 8 · 1co13 · revalation 21"
-              foreground: root.fg
-              font.family: root.uiFont
-              font.pixelSize: Style.font.title
-              onTextChanged: root.updateJump()
-              Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Escape) { root.back(); event.accepted = true; }
-                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.confirmJump(); event.accepted = true; }
-              }
-            }
-
-            Text {
-              width: parent.width
-              text: root.jumpPreview !== "" ? "→ " + root.jumpPreview : "Type a book, chapter and verse. Typos are forgiven."
-              color: root.jumpPreview !== "" ? root.accent : root.muted
-              font.family: root.uiFont
-              font.pixelSize: Style.font.body
-              horizontalAlignment: Text.AlignHCenter
-            }
-          }
-        }
-
-        // ---- Book and chapter picker ------------------------------------
-        Item {
-          id: booksView
-          anchors.fill: parent
-          visible: root.mode === "books"
-
-          Row {
-            anchors.fill: parent
-            anchors.margins: root.gutter
-            spacing: Style.space(16)
-
-            ListView {
-              id: booksList
-              width: Math.min(Style.space(250), Math.round(parent.width * 0.36))
-              height: parent.height
-              clip: true
-              model: Model.BOOKS
-              spacing: Style.space(1)
-              boundsBehavior: Flickable.StopAtBounds
-
-              delegate: Rectangle {
-                required property var modelData
-                required property int index
-                width: booksList.width
-                height: Style.space(28)
-                radius: Style.cornerRadius
-                color: index === root.pickerBook
-                  ? Util.alpha(root.accent, 0.16)
-                  : (bookMouse.containsMouse ? Util.alpha(root.fg, 0.06) : "transparent")
-
-                Text {
-                  anchors.left: parent.left
-                  anchors.leftMargin: Style.space(10)
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: (index < 39 ? "OT" : "NT") + "  " + modelData.name
-                  color: index === root.pickerBook ? root.accent : root.fg
-                  font.family: root.uiFont
-                  font.pixelSize: Style.font.body
-                  font.bold: index === root.pickerBook
-                }
-
-                MouseArea {
-                  id: bookMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  onClicked: { root.pickerBook = index; catcher.forceActiveFocus(); }
-                }
-              }
-            }
-
-            Column {
-              width: parent.width - booksList.width - parent.spacing
-              height: parent.height
+            // The verse in hand: its reference, the highlighters, the marks.
+            Row {
+              visible: middle.verseTools
+              anchors.centerIn: parent
               spacing: Style.space(12)
 
               Text {
-                text: Model.bookName(root.pickerBook).toUpperCase()
-                color: root.muted
-                font.family: root.uiFont
-                font.pixelSize: Style.font.caption
-                font.letterSpacing: 0.5
-              }
-
-              GridView {
-                id: chaptersGrid
-                width: parent.width
-                height: parent.height - Style.space(28)
-                cellWidth: Math.max(1, Math.floor(width / 7))
-                cellHeight: Math.max(Style.space(30), Math.round(cellWidth * 0.55))
-                clip: true
-                model: root.pickerBook >= 0 ? Model.BOOKS[root.pickerBook].chapters : 0
-                boundsBehavior: Flickable.StopAtBounds
-
-                delegate: Rectangle {
-                  required property int index
-                  width: chaptersGrid.cellWidth - Math.max(2, Math.round(chaptersGrid.cellWidth * 0.06))
-                  height: chaptersGrid.cellHeight - Math.max(2, Math.round(chaptersGrid.cellHeight * 0.08))
-                  radius: Style.cornerRadius
-                  color: index + 1 === root.chapter && root.book === root.pickerBook
-                    ? Util.alpha(root.accent, 0.18)
-                    : (chapterMouse.containsMouse ? Util.alpha(root.fg, 0.06) : "transparent")
-
-                  Text {
-                    anchors.centerIn: parent
-                    text: index + 1
-                    color: index + 1 === root.chapter && root.book === root.pickerBook ? root.accent : root.fg
-                    font.family: root.uiFont
-                    font.pixelSize: Style.font.body
-                    font.bold: index + 1 === root.chapter && root.book === root.pickerBook
-                  }
-
-                  MouseArea {
-                    id: chapterMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.goTo(root.pickerBook, index + 1, 0)
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        // ---- Share -----------------------------------------------------
-        Item {
-          id: sharePage
-          anchors.fill: parent
-          visible: root.mode === "share"
-
-          readonly property var shared: root.shareVerse()
-          readonly property real fit: {
-            var byWidth = (width - root.gutter * 4) / shareCardPreview.width;
-            var byHeight = (height - Style.space(128)) / shareCardPreview.height;
-            return Math.max(0.16, Math.min(0.62, Math.min(byWidth, byHeight)));
-          }
-
-          Item {
-            id: sharePreview
-            width: Math.round(shareCardPreview.width * sharePage.fit)
-            height: Math.round(shareCardPreview.height * sharePage.fit)
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
-            anchors.topMargin: Style.space(6)
-            clip: true
-
-            ShareCard {
-              id: shareCardPreview
-              scale: sharePage.fit
-              transformOrigin: Item.TopLeft
-              reference: sharePage.shared.reference
-              body: sharePage.shared.body
-              translation: sharePage.shared.translation
-              serif: root.serif
-            }
-          }
-
-          Row {
-            anchors {
-              top: sharePreview.bottom
-              topMargin: Style.space(14)
-              horizontalCenter: parent.horizontalCenter
-            }
-            spacing: Style.space(10)
-
-            Rectangle {
-              width: imageLabel.implicitWidth + Style.space(26)
-              height: Style.space(32)
-              radius: Style.cornerRadius
-              color: Util.alpha(root.accent, 0.16)
-
-              Text {
-                id: imageLabel
-                anchors.centerIn: parent
-                text: "Copy image"
-                color: root.accent
-                font.family: root.uiFont
-                font.pixelSize: Style.font.bodySmall
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.copyShareImage()
-              }
-            }
-
-            Rectangle {
-              width: textLabel.implicitWidth + Style.space(26)
-              height: Style.space(32)
-              radius: Style.cornerRadius
-              color: Util.alpha(root.fg, 0.08)
-
-              Text {
-                id: textLabel
-                anchors.centerIn: parent
-                text: "Copy text"
-                color: root.fg
-                font.family: root.uiFont
-                font.pixelSize: Style.font.bodySmall
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.copyShareText()
-              }
-            }
-          }
-
-          Text {
-            anchors {
-              top: sharePreview.bottom
-              topMargin: Style.space(56)
-              horizontalCenter: parent.horizontalCenter
-            }
-            text: "Enter copies the image · t copies the text · Esc back"
-            color: root.muted
-            font.family: root.uiFont
-            font.pixelSize: Style.font.caption
-          }
-
-          // Laid out at full size and parked off screen: this is the one that
-          // is rendered into the PNG.
-          ShareCard {
-            id: shareCardGrab
-            x: -4000
-            reference: sharePage.shared.reference
-            body: sharePage.shared.body
-            translation: sharePage.shared.translation
-            serif: root.serif
-          }
-        }
-
-        // ---- Reading activity ------------------------------------------
-        Item {
-          id: statsPage
-          anchors.fill: parent
-          visible: root.mode === "stats"
-
-          readonly property var v: root.statsView || ({})
-          readonly property int cols: Math.max(1, Math.ceil(((v.cells || []).length) / 7))
-          readonly property real cell: Math.min(Style.space(10),
-            Math.max(6, (width - 2 * root.gutter - (cols - 1) * Style.space(3)) / cols))
-
-          Flickable {
-            id: statsFlickable
-            anchors.fill: parent
-            clip: true
-            contentWidth: width
-            contentHeight: statsColumn.implicitHeight + Style.space(16)
-            boundsBehavior: Flickable.StopAtBounds
-
-          Column {
-            id: statsColumn
-            x: root.gutter
-            y: Style.space(8)
-            width: parent.width - 2 * root.gutter
-            spacing: Style.space(7)
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Text {
-                text: "READING ACTIVITY"
-                color: root.muted
-                font.family: root.uiFont
-                font.pixelSize: Style.font.caption
-                font.letterSpacing: 1
-              }
-
-              Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: statsPage.v.since || ""
-                color: root.muted
-                font.family: root.uiFont
-                font.pixelSize: Style.font.caption
+                textFormat: Text.PlainText
+                text: root.singleChapter || middle.width < Style.space(430) ? "v. " + root.selectedVerse : root.selectedReference
+                color: theme.strong
+                font.family: theme.serif
+                font.italic: true
+                font.pixelSize: Style.font.subtitle
+                font.features: ({ "lnum": 1 })
               }
-            }
 
-            Row {
-              spacing: Style.space(34)
-
-              Repeater {
-                model: [
-                  { value: statsPage.v.chapters || 0, label: "chapters" },
-                  { value: statsPage.v.activeDays || 0, label: "active days" },
-                  { value: statsPage.v.streak || 0, label: "day streak" },
-                  { value: statsPage.v.week || 0, label: "this week" }
-                ]
-
-                Column {
-                  required property var modelData
-                  spacing: Style.space(1)
-
-                  Text {
-                    text: String(modelData.value)
-                    color: root.fg
-                    font.family: root.serif
-                    font.pixelSize: Style.font.title + 6
-                    font.bold: true
-                  }
-
-                  Text {
-                    text: modelData.label
-                    color: root.muted
-                    font.family: root.uiFont
-                    font.pixelSize: Style.font.caption
-                    font.letterSpacing: 0.5
-                  }
-                }
-              }
-            }
-
-            Item {
-              width: parent.width
-              height: activityGrid.height + Style.space(22)
-
-              Grid {
-                id: activityGrid
-                rows: 7
-                flow: Grid.TopToBottom
-                spacing: Style.space(3)
+              Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(5)
 
                 Repeater {
-                  model: (statsPage.v.cells || []).length
+                  model: 6
 
                   Rectangle {
+                    id: swatch
+
                     required property int index
-                    readonly property int level: (statsPage.v.cells || [])[index]
-                    width: statsPage.cell
-                    height: statsPage.cell
-                    radius: 2
-                    color: level < 0 ? "transparent" : Util.alpha(root.accent, [0.07, 0.25, 0.45, 0.7, 0.95][level])
-                    border.width: root.statsHover === index ? 1 : 0
-                    border.color: root.fg
+                    readonly property bool on: root.verseHighlights[root.selectedVerse] === index + 1
+
+                    width: Style.space(20)
+                    height: Style.space(20)
+                    radius: Style.space(4)
+                    color: Util.alpha(theme.highlighter(index + 1), on || swatchMouse.containsMouse ? 1 : 0.72)
+                    border.width: on ? Math.max(2, Style.space(2)) : 0
+                    border.color: theme.strong
+
+                    Text {
+                      anchors.centerIn: parent
+                      textFormat: Text.PlainText
+                      text: swatch.index + 1
+                      color: "#1b1b1b"
+                      font.family: theme.ui
+                      font.pixelSize: Style.font.caption
+                      font.bold: swatch.on
+                    }
 
                     MouseArea {
+                      id: swatchMouse
                       anchors.fill: parent
                       hoverEnabled: true
-                      onEntered: root.statsHover = index
-                      onExited: if (root.statsHover === index) root.statsHover = -1
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.setHighlight(swatch.index + 1)
                     }
                   }
                 }
               }
 
-              Item {
-                anchors.top: activityGrid.bottom
-                anchors.topMargin: Style.space(5)
-                width: parent.width
-                height: Style.space(14)
+              Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(2)
 
-                Repeater {
-                  model: statsPage.v.months || []
+                ToolButton {
+                  iconText: ""
+                  tooltipText: root.verseBookmarks[root.selectedVerse] ? "Remove bookmark (b)" : "Bookmark (b)"
+                  lit: root.verseBookmarks[root.selectedVerse] !== undefined
+                  onClicked: root.toggleBookmark()
+                }
 
-                  Text {
-                    required property var modelData
-                    x: modelData.col * (statsPage.cell + Style.space(3))
-                    text: modelData.label
-                    color: root.muted
-                    font.family: root.uiFont
-                    font.pixelSize: Style.font.caption - 1
-                  }
+                ToolButton {
+                  iconText: ""
+                  tooltipText: root.verseNotes[root.selectedVerse] ? "Note: " + root.verseNotes[root.selectedVerse] : "Note (n)"
+                  lit: root.verseNotes[root.selectedVerse] !== undefined
+                  onClicked: root.startNote()
+                }
+
+                ToolButton {
+                  iconText: ""
+                  tooltipText: "Copy with its reference (y)"
+                  onClicked: root.copyVerse()
+                }
+
+                ToolButton {
+                  iconText: ""
+                  tooltipText: "Share as a card (i)"
+                  onClicked: root.openShare()
                 }
               }
             }
 
-            Text {
-              width: parent.width
-              text: {
-                var labels = statsPage.v.labels || [];
-                if (!labels.length) return "Open a chapter to start the grid.";
-                if (root.statsHover >= 0 && labels[root.statsHover]) return labels[root.statsHover];
-                return "today · " + labels[labels.length - 1];
+            // Nothing in hand: the way back, and the keys worth knowing.
+            Row {
+              visible: !middle.verseTools && root.notice === "" && !root.editingNote
+              anchors.centerIn: parent
+              spacing: Style.space(12)
+
+              Pill {
+                visible: root.mode === "read" && root.backLabel !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                theme: theme
+                quiet: true
+                icon: ""
+                text: root.backLabel
+                hint: "⌫"
+                onClicked: root.goBack()
               }
-              color: root.muted
-              font.family: root.uiFont
-              font.pixelSize: Style.font.caption
+
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, middle.width - (root.backLabel !== "" && root.mode === "read" ? Style.space(170) : 0))
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                text: {
+                  if (root.mode === "daily") return "← → choose  ·  ↵ read in context  ·  a another verse  ·  Esc dismiss";
+                  if (root.mode === "library") return "type to filter  ·  a reference and ↵ goes straight there";
+                  if (root.mode === "search") return "Tab this book or all  ·  ↵ open  ·  Esc back";
+                  if (root.mode === "stats") return "j k scroll  ·  Esc back";
+                  if (root.mode === "share") return "↵ copy the image  ·  t copy the text  ·  Esc back";
+                  if (root.mode === "keys") return "Esc back";
+                  return root.backLabel !== "" ? "Space next page  ·  ? keys"
+                    : "Space next page  ·  j k verse  ·  c library  ·  / search  ·  ? keys";
+                }
+                color: theme.faint
+                font.family: theme.ui
+                font.pixelSize: Style.font.caption
+              }
             }
 
-            Rectangle {
-              width: parent.width
-              height: privacy.height + Style.space(20)
-              radius: Style.cornerRadius
-              color: Util.alpha(root.fg, 0.04)
+            // A note on the verse in hand.
+            Item {
+              visible: root.editingNote
+              anchors.fill: parent
 
-              Item {
-                id: privacy
-                x: Style.space(10)
-                y: Style.space(10)
-                width: parent.width - Style.space(20)
-                height: privacyText.height
+              Text {
+                id: noteLabel
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: root.selectedReference
+                color: theme.strong
+                font.family: theme.serif
+                font.italic: true
+                font.pixelSize: Style.font.subtitle
+              }
 
-                Column {
-                  id: privacyText
-                  width: parent.width - toggle.width - Style.space(12)
-                  spacing: Style.space(3)
-
-                  Text {
-                    text: "PRIVATE TRACKING"
-                    color: root.accent
-                    font.family: root.uiFont
-                    font.pixelSize: Style.font.caption
-                    font.letterSpacing: 1
-                  }
-
-                  Text {
-                    width: parent.width
-                    text: "Dates, chapter references and counts only. No verse text, notes, account or network."
-                    color: root.muted
-                    font.family: root.uiFont
-                    font.pixelSize: Style.font.caption
-                    wrapMode: Text.WordWrap
-                  }
-
-                  Text {
-                    width: parent.width
-                    text: "~/.local/state/omarchy/bible-activity.json"
-                    color: Qt.darker(root.muted, 1.2)
-                    font.family: root.uiFont
-                    font.pixelSize: Style.font.caption - 1
-                    elide: Text.ElideMiddle
-                  }
-                }
-
-                Rectangle {
-                  id: toggle
-                  width: Style.space(34)
-                  height: Style.space(18)
-                  anchors.right: parent.right
-                  anchors.top: parent.top
-                  radius: height / 2
-                  color: root.trackingEnabled ? Util.alpha(root.accent, 0.75) : Util.alpha(root.fg, 0.15)
-
-                  Rectangle {
-                    width: parent.height - Style.space(4)
-                    height: width
-                    y: Style.space(2)
-                    x: root.trackingEnabled ? parent.width - width - Style.space(2) : Style.space(2)
-                    radius: width / 2
-                    color: root.fg
-                  }
-
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.toggleTracking()
-                  }
-
-                  Text {
-                    anchors.right: parent.right
-                    anchors.top: parent.bottom
-                    anchors.topMargin: Style.space(2)
-                    text: Quickshell.env("DO_NOT_TRACK") === "1" ? "forced off" : (root.trackingEnabled ? "on" : "off")
-                    color: root.muted
-                    font.family: root.uiFont
-                    font.pixelSize: Style.font.caption - 1
-                  }
+              TextField {
+                id: noteField
+                anchors.left: noteLabel.right
+                anchors.leftMargin: Style.space(12)
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                verticalPadding: Style.space(5)
+                placeholderText: "A note on this verse. Enter saves, Esc leaves it."
+                foreground: theme.strong
+                accent: theme.accent
+                font.family: theme.ui
+                onAccepted: root.commitNote()
+                Keys.onPressed: function(event) {
+                  if (event.key === Qt.Key_Escape) { root.cancelNote(); event.accepted = true; }
                 }
               }
             }
           }
-          }
-        }
-      }
-
-      // ---- Footer ------------------------------------------------------
-      Rectangle {
-        id: footer
-        height: root.footerHeight
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        color: Util.alpha(root.fg, 0.04)
-
-        Rectangle {
-          anchors { left: parent.left; right: parent.right; top: parent.top }
-          height: Style.spacing.hairline
-          color: root.fg
-          opacity: 0.12
-        }
-
-        Text {
-          visible: (root.mode !== "read" || root.selectedVerse === 0) && !root.editingNote
-          anchors.left: parent.left
-          anchors.leftMargin: root.gutter
-          anchors.verticalCenter: parent.verticalCenter
-          text: root.mode === "read"
-            ? (root.fullscreen
-              ? "j/k verse · h/l chapter · g go · / search · s activity · i share · Esc card"
-              : "j/k verse · h/l chapter · g go · / search · s activity · i share · f fullscreen")
-            : "Esc back"
-          color: root.muted
-          font.family: root.uiFont
-          font.pixelSize: Style.font.caption
-        }
-
-        Row {
-          visible: root.mode === "read" && root.selectedVerse > 0 && !root.editingNote
-          anchors.left: parent.left
-          anchors.leftMargin: root.gutter
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(12)
-
-          Text {
-            text: Model.referenceLabel(root.book, root.chapter, root.selectedVerse)
-            color: root.accent
-            font.family: root.uiFont
-            font.pixelSize: Style.font.bodySmall
-            font.bold: true
-          }
-
-          Row {
-            spacing: Style.space(6)
-
-            Repeater {
-              model: 6
-
-              Rectangle {
-                required property int index
-                width: Style.space(14)
-                height: width
-                radius: width / 2
-                color: root.highlightColor(index + 1)
-                border.width: root.library.highlights[root.selectedKey()] === index + 1 ? Math.max(1, Style.space(2)) : 0
-                border.color: root.fg
-
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.setHighlight(index + 1)
-                }
-              }
-            }
-
-            Text {
-              text: "0"
-              color: root.muted
-              font.family: root.uiFont
-              font.pixelSize: Style.font.bodySmall
-              anchors.verticalCenter: parent.verticalCenter
-
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.setHighlight(0)
-              }
-            }
-          }
-        }
-
-        Row {
-          visible: root.mode === "read" && root.selectedVerse > 0 && !root.editingNote
-          anchors.right: parent.right
-          anchors.rightMargin: root.gutter
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(4)
-
-          PanelActionButton {
-            iconText: "\uf02e"
-            tooltipText: root.library.bookmarks[root.selectedKey()] ? "Remove bookmark" : "Bookmark (b)"
-            foreground: root.library.bookmarks[root.selectedKey()] ? root.accent : root.fg
-            fontFamily: root.uiFont
-            onClicked: root.toggleBookmark()
-          }
-
-          PanelActionButton {
-            iconText: "\uf040"
-            tooltipText: "Note (n)"
-            foreground: root.fg
-            fontFamily: root.uiFont
-            onClicked: root.startNote()
-          }
-
-          PanelActionButton {
-            iconText: "\uf0c5"
-            tooltipText: "Copy verse (y)"
-            foreground: root.fg
-            fontFamily: root.uiFont
-            onClicked: root.copyVerse()
-          }
-
-          PanelActionButton {
-            iconText: "\uf03e"
-            tooltipText: "Share a verse card (i)"
-            foreground: root.fg
-            fontFamily: root.uiFont
-            onClicked: root.openShare()
-          }
-        }
-
-        Item {
-          visible: root.editingNote
-          anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom }
-          anchors.leftMargin: root.gutter
-          anchors.rightMargin: root.gutter
-
-          Text {
-            id: noteLabel
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.topMargin: Style.space(10)
-            text: "NOTE · " + Model.referenceLabel(root.book, root.chapter, root.selectedVerse)
-            color: root.muted
-            font.family: root.uiFont
-            font.pixelSize: Style.font.caption
-            font.letterSpacing: 1
-          }
-
-          TextField {
-            id: noteField
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: noteLabel.bottom
-            anchors.topMargin: Style.space(6)
-            placeholderText: "Write a note, Enter to save"
-            foreground: root.fg
-            font.family: root.uiFont
-            onAccepted: root.commitNote()
-            Keys.onPressed: function(event) {
-              if (event.key === Qt.Key_Escape) { root.cancelNote(); event.accepted = true; }
-            }
-          }
-        }
-
-        Text {
-          visible: root.notice !== ""
-          anchors.right: parent.right
-          anchors.rightMargin: root.gutter
-          anchors.bottom: parent.top
-          text: root.notice
-          color: root.accent
-          font.family: root.uiFont
-          font.pixelSize: Style.font.bodySmall
         }
       }
     }

@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "sero.bible",
   "name": "Bible",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "author": "0xSero",
   "license": "MIT",
-  "description": "A fast, typeset Bible reader in the Omarchy bar, with a full-screen mode: seven public-domain translations, a passage of the day, verse cards to share, instant search, highlights, notes and bookmarks.",
+  "description": "A typeset Bible reader in the Omarchy bar: page-based reading, a library of the whole canon across traditions (86 books, nine public-domain translations including the Apocrypha, 1 Enoch and Jubilees), a verse of the day, full screen, instant search, highlights, notes, bookmarks and verse cards to share.",
   "kinds": [
     "bar-widget"
   ],

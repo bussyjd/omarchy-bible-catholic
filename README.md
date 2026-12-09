@@ -1,8 +1,8 @@
 # Omarchy Bible
 
-![The Bible panel on John 3](preview.png)
+![The Bible panel on John 1](preview.png)
 
-A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader; the panel holds nine public-domain translations and 80 books — the Protestant canon plus the deuterocanon and pseudepigrapha read in other traditions — live search, highlights, notes and bookmarks, opens full screen when you want the whole page, and turns the verse you are on into a shareable card. No network, no account, no copyrighted text.
+A Bible reader in the Omarchy bar, ported from [bible-rs](https://github.com/michaelshimeles/bible-rs). Click the book mark for a typeset reader that turns pages instead of scrolling; the panel holds nine public-domain translations and 86 books — the Protestant canon plus the deuterocanon and pseudepigrapha read in other traditions — a library, a verse of the day, live search, highlights, notes and bookmarks, opens full screen as a two-page spread, and turns the verse you are on into a shareable card. No network, no account, no copyrighted text.
 
 ## Install
 
@@ -25,17 +25,18 @@ The plugin registers the IPC target `sero.bible`, so `omarchy-shell shell toggle
 
 ## What it does
 
-- **Reader** — verse-per-line typesetting with the verse number in the margin, section headings, poetry indents, words of Christ in white (press `r` for red letters), and the KJV's translator italics. Literata is bundled for Scripture; everything else follows the bar font.
-- **Translations** — KJV, WEB, BSB, ASV, YLT, DBY and WBS, all public domain. KJVA carries the KJV with the 1611 Apocrypha; APOC adds 3 and 4 Maccabees, the Letter of Jeremiah, Psalm 151, 1 Enoch and Jubilees. Switching keeps your place.
-- **Search** — `/` searches the whole Bible as you type. Every word must appear; `"exact phrase"` and `-excluded` work. Results show a snippet and jump to the verse.
-- **Jump** — `g` accepts references with fuzzy book names: `jn 3:16`, `Rom 8`, `1co13`, even `revalation 21`.
+- **Pages** — a chapter is set as pages, not a scroll. Each verse starts on its own row with its number hung in the margin, a little air between verses, section headings, poetry indents with turnover lines, the KJV's translator italics, and the words of Christ in red when you press `r`. Scripture is set a step dimmer than the titles, numbers and controls around it, at a 1.6 line height. A page never breaks inside a verse. The folio under the text says where you are (`3 / 6`), and the last page turn carries on into the next chapter. Literata is bundled for Scripture; everything else follows the bar font and the theme's colours.
+- **Library** — `c`, or a click on the title. Every book of the wider canon under Old Testament, Deuterocanon, New Testament and Pseudepigrapha, with a chapter grid beside it and a *Continue reading* list of the places you were last on top. Type to filter (`tob`, `1 cor`), or type a reference (`jn 3:16`) and press Enter. A book the open translation does not print says which one does, and opens in it.
+- **Translations** — KJV, WEB, BSB, ASV, YLT, DBY and WBS, all public domain. KJVA carries the KJV with the 1611 Apocrypha; APOC adds 3 and 4 Maccabees, the Letter of Jeremiah, Psalm 151, 1 Enoch and Jubilees. `t` goes to the next one, `T` or the header pill lists them. Switching keeps the book, chapter and verse.
+- **Verse of the day** — the first time the panel opens on a new local date it shows a card: the verse, its reference, the translation and the date, with **Read in context**, **Another verse** and **Dismiss**. It never moves your place: dismissing it leaves you where you stopped reading, and only *Read in context* goes to the passage (Backspace comes back). The same day always gives the same verse; *Another verse* draws a new one and that choice is kept for the day. The sun in the header, or `d`, shows the card again at any time.
+- **Search** — `/` searches the whole translation as you type, or only the open book (Tab). Every word must appear; `"exact phrase"` and `-excluded` work. Results show a snippet and jump to the verse.
+- **Jump** — `g` accepts references with fuzzy book names: `jn 3:16`, `Rom 8`, `1co13`, even `revalation 21`. Backspace returns to where you were.
 - **Study** — six highlight colours, bookmarks, and a note per verse. Copy puts the verse and reference on the clipboard.
 - **Activity** — a twenty-week reading grid with chapters, active days, streak and this week. Private: dates, chapter references and counts stay in a local file, with no network calls.
 - **Share** — `i` opens a verse card: the passage typeset on a 900×1200 card with its reference and translation. Enter (or **Copy image**) puts the PNG on the clipboard to paste anywhere; `t` (or **Copy text**) copies the verse with its reference. Cards are drawn locally in `~/.cache/omarchy-bible/`, and nothing is uploaded.
-- **Fullscreen** — `f` or the header button fills the screen (up to the bar); the reader remembers which size you left it in, and Esc returns to the card.
-- **Passage of the day** — the first time the panel opens on a new local date it lands on a passage drawn for that date from the whole canon, and shows the verse in a card with its reference. The same day always gives the same passage, midnight gives a new one, and later opens that day go back to your own place.
-- **Library** — every book the current translation carries, grouped as Old Testament, Deuterocanon, New Testament and Pseudepigrapha, with the books it does not carry shown as available in another translation.
-- **Remembered** — translation, place, highlights, bookmarks, notes, red-letter choice, text size, card-or-fullscreen and the date of the day's passage live in `~/.local/state/omarchy/bible.json`.
+- **Full screen** — `f` or the header button fills the screen (up to the bar) and, when it is wide enough, opens the chapter as a two-page spread. The reader remembers which size you left it in.
+- **Never in the way** — the top right of the header always has a minimize button that hides the panel at once; the bar mark brings it back as you left it. In full screen there are two more: back to the card, and close (which also comes back as the card). Esc steps back one thing at a time and then closes.
+- **Remembered** — translation, place, highlights, bookmarks, notes, red-letter choice, text size, recent books and card-or-full-screen live in `~/.local/state/omarchy/bible.json`; the day's verse in `bible-daily.json` beside it. Nothing is written until the panel has been opened.
 
 ## Scope
 
@@ -43,28 +44,38 @@ This is a companion panel, not a replacement for bible-rs. It keeps the reader, 
 
 ## Keys
 
+`?` shows these in the panel.
+
 | Key | Action |
 | --- | --- |
-| `j` / `k`, `↓` / `↑` | Next / previous verse |
-| `h` / `l`, `←` / `→` | Previous / next chapter |
+| `Space`, `→`, `l`, `PgDn` | Next page; from the last page, the next chapter |
+| `Shift+Space`, `←`, `h`, `PgUp` | Previous page; from the first page, the end of the previous chapter |
+| `Home` / `End` | First / last page of the chapter |
+| `[` / `]` | Previous / next chapter |
+| `{` / `}` | Previous / next book |
+| `j` / `k`, `↓` / `↑` | Next / previous verse (the page follows) |
 | `1`–`6` | Highlight the selected verse |
 | `0` | Clear its highlight |
 | `b` | Bookmark / unbookmark |
 | `n` | Write a note |
-| `y` | Copy verse with reference |
-| `t` | Cycle translation |
-| `s` | Reading activity dashboard |
-| `f` | Fullscreen / back to the card |
+| `y`, `Enter` | Copy verse with reference |
 | `i` | Share the selected verse as a card |
+| `c` | Library: books and chapters |
+| `g` | Go to a reference |
+| `/` | Search |
+| `d` | Verse of the day |
+| `Backspace` | Back to where you were before a jump |
+| `t` / `T` | Next translation / list of translations |
 | `r` | Toggle red letters |
 | `+` / `-` | Larger / smaller text |
-| `g` | Jump to a reference |
-| `c` | Book and chapter picker |
-| `/` | Search |
-| `Esc` | Back: fullscreen to the card, a mode to the reader, then close |
-| `Enter` | In the share view, copy the card image |
+| `s` | Reading activity |
+| `f` | Full screen / back to the card |
+| `?` | Keys |
+| `Esc` | Back one step: a note, a menu, a view, full screen to the card, then close |
 
-Enter in the reader copies the selected verse. Middle-clicking the bar mark copies the current reference.
+On the verse-of-the-day card, Enter reads the verse in context, `a` draws another and Esc dismisses it. In the share view, Enter copies the card image and `t` its text.
+
+With the mouse: the wheel and the page edges turn pages, a click selects a verse (and brings up the highlighters, bookmark, note, copy and share), a double click copies it, and the links in the footer go to the previous and next chapter. Middle-clicking the bar mark copies the current reference.
 
 ## Privacy
 
@@ -82,7 +93,7 @@ It never records verse text, notes, searches, translation choices, account IDs, 
 omarchy plugin remove sero.bible
 ```
 
-The plugin writes only `~/.local/state/omarchy/bible.json`; remove that file too if you want to forget highlights, notes and bookmarks.
+The plugin writes only `bible.json`, `bible-activity.json` and `bible-daily.json` in `~/.local/state/omarchy/`, and share cards in `~/.cache/omarchy-bible/`; remove those too if you want to forget highlights, notes, bookmarks and reading history.
 
 ## Dependencies
 
@@ -111,12 +122,24 @@ The panel knows 86 books. A translation carries only the books it actually print
 ## Layout
 
 ```
-manifest.json      plugin manifest (bar-widget)
-Panel.qml          bar mark + keyboard panel + reader/search/book picker
-Model.js           canon table, reference parser, verse HTML, search
-data/*.json        nine public-domain translations
-fonts/             Literata (OFL)
-tools/             source fetch and .bbl → JSON converter
+manifest.json        plugin manifest (bar-widget)
+ReaderPanel.qml      bar mark, panel, state files, keys: the one reader
+Pages.qml            a chapter set as pages: rows, page breaks, spread, selection
+Library.qml          books by canon section, filter, chapter grid, recents
+DailyCard.qml        verse of the day
+SearchView.qml       search
+ActivityView.qml     reading activity and the tracking switch
+ShareView.qml        verse card preview; ShareCard.qml is the card that is saved
+KeysView.qml         the key table
+TranslationMenu.qml  translation list
+Theme.qml            tones mixed from the bar's theme
+Caps.qml, Pill.qml   small-caps label and header pill
+Model.js             canon, reference parser, chapter flow and pagination, library rows, search, state migration
+spacer.png           one transparent pixel that pads the verse-number column
+data/*.json          nine public-domain translations
+fonts/               Literata (OFL)
+test/                node --test test/
+tools/               source fetch and .bbl / USFM → JSON converters
 ```
 
 ## License
