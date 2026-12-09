@@ -62,6 +62,7 @@ class Book:
         self._pending_break = None  # (kind, level)
         self._spans: list[list[int]] = []
         self._open: dict[int, list[int]] = {}
+        self._last_number = 0
 
     # -- text building ---------------------------------------------------
     def _append(self, text: str) -> None:
@@ -213,13 +214,20 @@ class Book:
             if not self.chapters:
                 self.first_chapter = number
             self.chapters.append([])
+            self._last_number = 0
             return
         if marker in ("v", "verse"):
-            match_v = re.match(r"(\d+)(?:[-–](\d+))?", rest)
+            match_v = re.match(r"(\d+)[a-z]?(?:[-–](\d+)[a-z]?)?", rest)
             if not match_v:
                 return
             number = int(match_v.group(1))
             end = int(match_v.group(2)) if match_v.group(2) else number
+            # Some USFM sources mark sub-verses 3a/3b as separate \v lines.
+            # Give every verse a unique, non-decreasing number.
+            if number <= self._last_number:
+                number = self._last_number + 1
+                end = max(end, number)
+            self._last_number = max(self._last_number, number)
             self._start_verse(number, end)
             self._append(self.inline(rest[match_v.end():]))
             return
