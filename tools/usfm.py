@@ -68,6 +68,7 @@ class Book:
     def _append(self, text: str) -> None:
         if self._verse is None or not text:
             return
+        old = len(self._verse[2])
         if self._pending_break is not None:
             kind, level = self._pending_break
             self._pending_break = None
@@ -75,8 +76,19 @@ class Book:
             if body:
                 self._verse[3].append([len(body), kind, level, ""])
                 self._verse[2] = body + " "
+        lead = 0
         if not self._verse[2] and text[:1].isspace():
+            lead = len(text) - len(text.lstrip())
             text = text.lstrip()
+        # Spans from this line were measured from `old`; follow the trims above.
+        base = len(self._verse[2])
+        shift = base - old - lead
+        if shift:
+            for span in self._spans:
+                if span[0] >= old:
+                    span[0] = max(base, span[0] + shift)
+                if span[1] >= old:
+                    span[1] = max(base, span[1] + shift)
         self._verse[2] += text
 
     def _boundary(self, kind: int, level: int = 0) -> None:
@@ -133,19 +145,23 @@ class Book:
         self._spans = []
 
     # -- inline markers --------------------------------------------------
-    def _open_style(self, marker: str) -> None:
+    def _open_style(self, marker: str, pending: int = 0) -> None:
+        if self._verse is None:
+            return  # a style outside a verse (a heading, a title): its words stay plain
         style = STYLES[marker]
-        span = [len(self._verse[2]), len(self._verse[2]), style]
+        # `pending` is the text of this line not yet appended to the verse.
+        at = len(self._verse[2]) + pending
+        span = [at, at, style]
         self._spans.append(span)
         self._open.setdefault(style, []).append(len(self._spans) - 1)
 
-    def _close_style(self, marker: str) -> None:
+    def _close_style(self, marker: str, pending: int = 0) -> None:
         style = STYLES[marker]
         stack = self._open.get(style) or []
-        if not stack:
+        if not stack or self._verse is None:
             return
         index = stack.pop()
-        self._spans[index][1] = max(self._spans[index][0], len(self._verse[2]))
+        self._spans[index][1] = max(self._spans[index][0], len(self._verse[2]) + pending)
 
     def inline(self, raw: str) -> str:
         """Strip markers from a line of verse text, recording matter styles."""
@@ -173,21 +189,26 @@ class Book:
                 continue
             if closing:
                 if marker in STYLES:
-                    self._close_style(marker)
+                    self._close_style(marker, len("".join(out)))
                 i = k + 1
                 continue
+            # One space after an opening marker only ends the marker; it is
+            # not text (it matters in scripts written without spaces).
+            body = k + 1 if k < n and raw[k] == " " else k
             if marker in STYLES:
-                self._open_style(marker)
-                i = k
+                self._open_style(marker, len("".join(out)))
+                i = body
                 continue
             if marker in WORD:
-                # Keep the word, drop |lemma="..." and the closing marker.
-                stop = raw.find("\\%s*" % marker, k)
+                # Keep the word, drop |lemma="..." and the closing marker. A
+                # word nested in another style closes with \+w*, not \w*.
+                close = "\\%s%s*" % ("+" if j > i + 1 else "", marker)
+                stop = raw.find(close, body)
                 end = stop if stop >= 0 else n
-                chunk = raw[k:end]
+                chunk = raw[body:end]
                 bar = chunk.find("|")
                 out.append(chunk[:bar] if bar >= 0 else chunk)
-                i = end + len(marker) + 2 if stop >= 0 else n
+                i = end + len(close) if stop >= 0 else n
                 continue
             if marker in ("ca", "va", "vp"):
                 # Verse/chapter anchors: no printable content.

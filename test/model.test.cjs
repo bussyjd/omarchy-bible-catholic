@@ -501,3 +501,52 @@ test("another verse is a different passage, the same for every bar that rolls it
   assert.equal(context.readingAt(kjv, { book: "tob", chapter: 1, verse: 1 }, day), null, "a book this translation lacks has no reading");
   assert.deepEqual(plain(context.dailyReading(kjv, new Date(2026, 11, 9))), plain(context.readingAt(kjv, today, day)));
 });
+
+// ---- Other languages -----------------------------------------------------
+const world = ["cuvs", "hiirv", "rv1909", "svd", "lsg", "bnirv", "blivre", "synod", "ayt", "urgv", "lut1912"];
+
+test("the eleven other-language translations are registered with their languages", () => {
+  const codes = plain(context.languages()).map((language) => language.code);
+  assert.deepEqual(codes, ["en", "zh", "hi", "es", "ar", "fr", "bn", "pt", "ru", "id", "ur", "de"]);
+  for (const id of world) {
+    const data = load(id);
+    assert.ok(context.translationMeta(id), id);
+    assert.equal(context.translationLanguage(id), data.language, id);
+    assert.equal(context.bookList(data).length, 66, id);
+  }
+  assert.equal(context.translationLanguage("kjv"), "en");
+  assert.equal(context.isRtl("svd"), true);
+  assert.equal(context.isRtl("urgv"), true);
+  assert.equal(context.isRtl("lsg"), false);
+  assert.deepEqual(plain(context.translationsIn("en")).map((t) => t.id).slice(0, 2), ["kjv", "web"]);
+});
+
+test("book names, references and the jump field read in the translation's language", () => {
+  const synod = load("synod"), cuvs = load("cuvs"), svd = load("svd"), lsg = load("lsg");
+  assert.equal(context.bookName(synod, "jhn"), "Евангелие от Иоанна");
+  assert.equal(context.referenceLabel(lsg, "jhn", 3, 16), "Jean 3:16");
+  assert.deepEqual(plain(context.parseReference("Иоанна 3:16", "gen", synod)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  assert.deepEqual(plain(context.parseReference("约翰福音 3:16", "gen", cuvs)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  // Typed without vowel marks, and only the name inside "Gospel of John".
+  assert.deepEqual(plain(context.parseReference("يوحنا 3:16", "gen", svd)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  assert.deepEqual(plain(context.parseReference("jean 3:16", "gen", lsg)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  // English names still work in every translation.
+  assert.deepEqual(plain(context.parseReference("john 3:16", "gen", synod)), { book: "jhn", chapter: 3, verse: 16, end: 16 });
+  const rows = plain(context.libraryRows(synod, "Матф")).filter((row) => row.type === "book");
+  assert.equal(rows[0].id, "mat");
+});
+
+test("John 3:16 is whole in every translation and search folds Arabic vowel marks", () => {
+  for (const id of world) {
+    const data = load(id);
+    const verse = context.verseData(data, "jhn", 3, 16);
+    assert.ok(verse && context.plainText(verse).length > 25, id);
+  }
+  const svd = load("svd");
+  const index = context.buildSearchIndex(svd);
+  const hits = plain(context.search(index, "الله", options, 5, svd));
+  assert.ok(hits.length > 0);
+  const lsg = load("lsg");
+  const red = context.chapterItems(lsg, "jhn", 3, options);
+  assert.ok(JSON.stringify(red).includes("Car Dieu a tant aimé le monde"));
+});

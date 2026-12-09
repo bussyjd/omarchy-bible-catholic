@@ -94,6 +94,26 @@ Both books are canonical in the Ethiopian Orthodox Tewahedo Church. Charles's ed
 
 The Lambdin, Attridge & MacRae, Waldstein & Wisse, Isenberg, Layton, Bethge & Layton, MacRae, Emmel and Böhlig & Wisse translations come from the Coptic Gnostic Library Project and are published openly at the sites above; the translation text remains under that project's copyright. They are included here, with attribution, as a local reading edition. Check the rights before redistributing this data. The Mattison translations of Mary and Judas are public domain.
 
+## Other languages (`data/cuvs.json` … `data/lut1912.json`)
+
+From the USFM editions at eBible.org, built by `tools/fetch_world.sh`. Footnotes and cross references are dropped; the words of the text are not changed.
+
+| Language | Translation | eBible id | Licence |
+| --- | --- | --- | --- |
+| Chinese | Chinese Union Version, simplified (和合本, 1919) | `cmn-cu89s` | Public domain |
+| Hindi | Indian Revised Version © 2017–2019 Bridge Connectivity Solutions | `hin2017` | CC BY-SA 4.0 |
+| Spanish | Reina-Valera 1909 | `spaRV1909` | Public domain |
+| Arabic | Smith & Van Dyck (1865) | `arb-vd` | Public domain |
+| French | Louis Segond 1910 | `fraLSG` | Public domain |
+| Bengali | Indian Revised Version © 2018–2019 Bridge Connectivity Solutions | `benirv` | CC BY-SA 4.0 |
+| Portuguese | Bíblia Livre © 2018 Diego Santos, Mario Sérgio e Marco Teles | `porbr2018` | CC BY 3.0 Brasil |
+| Russian | Synodal Translation (1876) | `russyn` | Public domain |
+| Indonesian | Alkitab Yang Terbuka © 2011–2024 YLSA-AYT | `indayt` | CC BY-NC-SA (non-commercial) |
+| Urdu | Urdu Geo Version © 2019 | `urdgvu` | CC BY-NC-ND 4.0 (unaltered, not for sale) |
+| German | Lutherbibel 1912 | `deu1912` | Public domain |
+
+The Indonesian and Urdu editions may not be sold; the Urdu one may not be altered. This plugin is free and prints their words as published, which those licences allow. Check them before any commercial use.
+
 ## Literata
 
 Copyright 2022 The Literata Project Authors (https://github.com/googlefonts/literata).

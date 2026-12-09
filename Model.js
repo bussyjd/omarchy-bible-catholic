@@ -150,10 +150,68 @@ var TRANSLATIONS = [
   { id: "ylt", abbrev: "YLT", name: "Young's Literal Translation" },
   { id: "dby", abbrev: "DBY", name: "Darby Translation" },
   { id: "wbs", abbrev: "WBS", name: "Webster Bible" },
+  // The most-read languages after English, each in a public-domain or openly
+  // licensed edition (see LICENSES.md). `language` is a BCP 47 code; `rtl`
+  // marks the scripts that read right to left.
+  { id: "cuvs", abbrev: "CUV", name: "和合本（简体）", english: "Chinese Union Version (Simplified)", language: "zh" },
+  { id: "hiirv", abbrev: "IRV-HI", name: "इंडियन रिवाइज्ड वर्जन", english: "Indian Revised Version (Hindi)", language: "hi" },
+  { id: "rv1909", abbrev: "RV1909", name: "Reina-Valera 1909", english: "Reina-Valera 1909", language: "es" },
+  { id: "svd", abbrev: "SVD", name: "ترجمة فان دايك", english: "Smith & Van Dyck", language: "ar", rtl: true },
+  { id: "lsg", abbrev: "LSG", name: "Louis Segond 1910", english: "Louis Segond 1910", language: "fr" },
+  { id: "bnirv", abbrev: "IRV-BN", name: "ইন্ডিয়ান রিভাইজড ভার্সন", english: "Indian Revised Version (Bengali)", language: "bn" },
+  { id: "blivre", abbrev: "BLIVRE", name: "Bíblia Livre", english: "Bíblia Livre", language: "pt" },
+  { id: "synod", abbrev: "SYNOD", name: "Синодальный перевод", english: "Russian Synodal", language: "ru" },
+  { id: "ayt", abbrev: "AYT", name: "Alkitab Yang Terbuka", english: "Alkitab Yang Terbuka", language: "id" },
+  { id: "urgv", abbrev: "UGV", name: "اردو جیو ورژن", english: "Urdu Geo Version", language: "ur", rtl: true },
+  { id: "lut1912", abbrev: "LUT1912", name: "Lutherbibel 1912", english: "Luther Bible 1912", language: "de" },
   { id: "kjva", abbrev: "KJVA", name: "King James Version + Apocrypha", extended: true },
   { id: "apocrypha", abbrev: "APOC", name: "Apocrypha & Pseudepigrapha", extended: true },
   { id: "gnostic", abbrev: "GNOS", name: "Gnostic Gospels", extended: true }
 ];
+
+// Languages in the order the menu offers them: English, then by number of
+// speakers. `name` is in English, `native` in the language itself.
+var LANGUAGES = [
+  { code: "en", name: "English", native: "English" },
+  { code: "zh", name: "Chinese", native: "中文" },
+  { code: "hi", name: "Hindi", native: "हिन्दी" },
+  { code: "es", name: "Spanish", native: "Español" },
+  { code: "ar", name: "Arabic", native: "العربية", rtl: true },
+  { code: "fr", name: "French", native: "Français" },
+  { code: "bn", name: "Bengali", native: "বাংলা" },
+  { code: "pt", name: "Portuguese", native: "Português" },
+  { code: "ru", name: "Russian", native: "Русский" },
+  { code: "id", name: "Indonesian", native: "Bahasa Indonesia" },
+  { code: "ur", name: "Urdu", native: "اردو", rtl: true },
+  { code: "de", name: "German", native: "Deutsch" }
+];
+
+function translationLanguage(id) {
+  var meta = translationMeta(id);
+  return meta && meta.language ? meta.language : "en";
+}
+
+function languageMeta(code) {
+  for (var i = 0; i < LANGUAGES.length; i++) if (LANGUAGES[i].code === code) return LANGUAGES[i];
+  return null;
+}
+
+function isRtl(id) {
+  var meta = translationMeta(id);
+  return !!(meta && meta.rtl);
+}
+
+// The translations in one language, in menu order.
+function translationsIn(code) {
+  return TRANSLATIONS.filter(function(item) { return (item.language || "en") === code; });
+}
+
+// Every language with its translations: [{ code, name, native, rtl, translations }].
+function languages() {
+  return LANGUAGES.map(function(language) {
+    return Object.assign({}, language, { translations: translationsIn(language.code) });
+  }).filter(function(language) { return language.translations.length > 0; });
+}
 
 // ---- Canon lookup ------------------------------------------------------
 var CANON_BY_ID = {};
@@ -170,10 +228,18 @@ function canonIndex(id) { return CANON_INDEX[id] === undefined ? -1 : CANON_INDE
 function bookIds() { return CANON.map(function(book) { return book.id; }); }
 function isLegacyNumber(value) { return typeof value === "number" && value >= 0 && value < 66; }
 
+// Lower case, and Arabic-script vowel marks and tatweel dropped with the alef
+// forms made one, so a name or a word typed plainly matches the pointed text.
+function foldText(text) {
+  return String(text).toLowerCase()
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+    .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627");
+}
+
 // "jn 3:16", "1co13", "Rom 8", "tobit 6", "revalation 21" and "3:16" (current
 // book) all land on the same shape. Returns null when there is no book.
 function normalizeQueryBook(token) {
-  return String(token).toLowerCase().replace(/[.\s]/g, "").replace(/-/g, "");
+  return foldText(token).replace(/[.\s]/g, "").replace(/-/g, "");
 }
 
 function editDistance(a, b) {
@@ -200,11 +266,17 @@ function findBook(token, translation) {
     // A book the current translation cannot open should not win a near tie
     // against one that it can when both names are almost as close.
     var penalty = translation && !hasBook(translation, book.id) ? 0.6 : 0;
-    var names = [book.name, book.abbr].concat(book.aliases || []);
+    var names = [book.name, book.abbr].concat(book.aliases || [], ownNames(translation, book.id));
     for (var n = 0; n < names.length; n++) {
       var candidate = normalizeQueryBook(names[n]);
       if (candidate === normalized) return book.id;
       var distance = editDistance(normalized, candidate) + penalty;
+      // A translation's own titles can be long ("إنجيل يوحنا", "Евангелие от
+      // Иоанна"); the start or the heart of one is enough.
+      if (n >= names.length - 2 && translation && normalized.length >= 2) {
+        if (candidate.indexOf(normalized) === 0) distance = Math.min(distance, 1 + penalty);
+        else if (candidate.indexOf(normalized) > 0) distance = Math.min(distance, 1.5 + penalty);
+      }
       if (distance < bestDistance) { bestDistance = distance; best = book.id; }
     }
   }
@@ -212,14 +284,21 @@ function findBook(token, translation) {
 }
 
 // Only an exact name, abbreviation or alias; no typo forgiveness.
-function exactBook(token) {
+function exactBook(token, translation) {
   var normalized = normalizeQueryBook(token);
   if (!normalized) return "";
   for (var i = 0; i < CANON.length; i++) {
-    var names = [CANON[i].name, CANON[i].abbr, CANON[i].id].concat(CANON[i].aliases || []);
+    var names = [CANON[i].name, CANON[i].abbr, CANON[i].id].concat(CANON[i].aliases || [], ownNames(translation, CANON[i].id));
     for (var n = 0; n < names.length; n++) if (normalizeQueryBook(names[n]) === normalized) return CANON[i].id;
   }
   return "";
+}
+
+// A translation's own name and short title for a book ("Иоанна", "约翰福音").
+function ownNames(translation, id) {
+  if (!translation) return [];
+  var own = bookEntry(translation, id);
+  return own ? [own.name, own.abbr] : [];
 }
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
@@ -622,7 +701,7 @@ function normalizeSearch(text) {
   var tokens = [], exclude = [];
   var re = /"([^"]+)"|(\S+)/g, match;
   while ((match = re.exec(text)) !== null) {
-    var token = (match[1] || match[2] || "").trim().toLowerCase();
+    var token = foldText((match[1] || match[2] || "").trim());
     if (!token) continue;
     if (token.charAt(0) === "-" && token.length > 1) exclude.push(token.slice(1));
     else tokens.push(token);
@@ -642,7 +721,7 @@ function buildSearchIndex(translation) {
         index.push({
           book: book.id, chapter: book.first + c, index: i,
           number: verses[i][0], end: verses[i][1],
-          text: text, low: text.toLowerCase()
+          text: text, low: foldText(text)
         });
       }
     }
@@ -713,10 +792,11 @@ function parseReference(input, currentBook, translation) {
     };
   }
 
-  var named = exactBook(text);
+  var named = exactBook(text, translation);
   if (named && /\d$/.test(text)) return { book: named, chapter: firstChapter(translation, named), verse: 0, end: 0 };
 
-  var match = text.match(/^((?:[1-4]\s*)?[a-z][a-z -]*?)\s*(\d+)?(?::\s*(\d+)(?:\s*-\s*(\d+))?)?$/);
+  // A book name in any script: everything up to the chapter number.
+  var match = text.match(/^((?:[1-4]\s*)?[^\d\s:][^\d:]*?)\s*(\d+)?(?::\s*(\d+)(?:\s*-\s*(\d+))?)?$/);
   if (!match) return null;
   var book = findBook(match[1], translation);
   if (!book) return null;
@@ -1043,17 +1123,17 @@ function translationCarries(translationId, id) { return hasBookLoaded(translatio
 // ---- Library -------------------------------------------------------------
 // The book part of what was typed: "jn 3:16" and "1co13" filter on "jn" and
 // "1co"; "psalm 151" stays whole because it names a book.
-function filterToken(query) {
+function filterToken(query, translation) {
   var text = String(query || "").toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
   if (!text) return "";
-  if (exactBook(text)) return normalizeQueryBook(text);
-  var match = text.match(/^((?:[1-4]\s*)?[a-z][a-z -]*?)\s*(?:\d+(?::\s*\d*(?:\s*-\s*\d*)?)?)?$/);
+  if (exactBook(text, translation)) return normalizeQueryBook(text);
+  var match = text.match(/^((?:[1-4]\s*)?[^\d\s:][^\d:]*?)\s*(?:\d+(?::\s*\d*(?:\s*-\s*\d*)?)?)?$/);
   return normalizeQueryBook(match ? match[1] : text);
 }
 
-function bookMatches(meta, token) {
+function bookMatches(meta, token, translation) {
   if (!token) return 2;
-  var names = [meta.name, meta.abbr, meta.id].concat(meta.aliases || []);
+  var names = [meta.name, meta.abbr, meta.id].concat(meta.aliases || [], ownNames(translation, meta.id));
   var best = 0;
   for (var n = 0; n < names.length; n++) {
     var candidate = normalizeQueryBook(names[n]);
@@ -1070,12 +1150,12 @@ function bookMatches(meta, token) {
 // a typo that matches nothing falls back to the closest book. `rank` is how
 // well a book answers the query (3 exact, 2 starts with it, 1 contains it).
 function libraryRows(translation, query) {
-  var token = filterToken(query);
+  var token = filterToken(query, translation);
   var currentId = translation ? translation.id : "";
   var fuzzy = "";
   if (token) {
     var any = false;
-    for (var c = 0; c < CANON.length && !any; c++) any = bookMatches(CANON[c], token) > 0;
+    for (var c = 0; c < CANON.length && !any; c++) any = bookMatches(CANON[c], token, translation) > 0;
     if (!any) fuzzy = findBook(token, translation);
   }
   var rows = [];
@@ -1087,7 +1167,7 @@ function libraryRows(translation, query) {
       if (group.match.indexOf(meta.group) < 0) continue;
       var own = bookEntry(translation, meta.id);
       if (own) carried++;
-      var rank = token ? (fuzzy ? (meta.id === fuzzy ? 1 : 0) : bookMatches(meta, token)) : 2;
+      var rank = token ? (fuzzy ? (meta.id === fuzzy ? 1 : 0) : bookMatches(meta, token, translation)) : 2;
       if (rank === 0) continue;
       if (!token && group.match.length > 1 && meta.group !== section) {
         section = meta.group;
