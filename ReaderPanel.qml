@@ -723,7 +723,7 @@ Panel {
         root.say("Could not draw the card");
         return;
       }
-      imageCopy.command = ["sh", "-c", "wl-copy --type image/png < '" + path + "'"];
+      imageCopy.command = ["sh", "-c", 'wl-copy --type image/png < "$1"', "sh", path];
       imageCopy.running = true;
     });
   }
@@ -1006,19 +1006,27 @@ Panel {
 
   // Make the state and share directories private (0700) with umask 077, move
   // the files an older version left in ~/.local/state/omarchy, and tighten
-  // any file already there to 0600. Setting storageReady then loads them.
+  // every file to 0600. Any failure stops here: the old files stay where they
+  // were, and nothing is read or written until a later start succeeds. A move
+  // that fails because another bar's instance already made it is fine.
   Process {
     id: storageSetup
     command: ["sh", "-c",
       'umask 077; old="$1"; new="$2"; share="$3"; ' +
-      'mkdir -p "$new" "$share" && chmod 700 "$new" "$share" || exit 1; ' +
+      'mkdir -p "$new" "$share" || exit 1; ' +
+      'chmod 700 "$new" "$share" || exit 1; ' +
       'for f in bible.json bible-activity.json bible-daily.json; do ' +
-      '  if [ -f "$old/$f" ] && [ ! -e "$new/$f" ]; then mv "$old/$f" "$new/$f"; fi; ' +
-      '  if [ -f "$new/$f" ]; then chmod 600 "$new/$f"; fi; ' +
+      '  if [ -f "$old/$f" ] && [ ! -e "$new/$f" ]; then ' +
+      '    mv "$old/$f" "$new/$f" || [ -e "$new/$f" ] || exit 1; ' +
+      '  fi; ' +
+      '  if [ -f "$new/$f" ]; then chmod 600 "$new/$f" || exit 1; fi; ' +
       'done; ' +
-      'find "$share" -maxdepth 1 -type f -exec chmod 600 {} +',
+      'find "$share" -maxdepth 1 -type f -exec chmod 600 {} + || exit 1',
       "sh", root.legacyStateDir, root.stateDir, root.shareDir]
-    onExited: root.storageReady = true
+    onExited: function(code) {
+      if (code === 0) root.storageReady = true;
+      else root.say("Bible: could not make its storage private; notes are not loaded");
+    }
   }
 
   Timer { id: noticeTimer; interval: 2200; onTriggered: root.notice = "" }
