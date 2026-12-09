@@ -5,18 +5,25 @@
 # dedication and gives its URL.
 #
 #   - Mary and Judas (Mark M. Mattison) come from the Gnostic Gospels reading
-#     edition's wiki, read at one fixed commit.
-#   - The other nine are downloaded as files into .sources/gnostic-pd/ and
-#     checked against the SHA-256 recorded below, so a rebuild reads exactly
-#     the text that was reviewed. Nothing fetched is executed.
+#     edition's wiki: its two Markdown pages as of wiki commit
+#     935375dbac9e43fff129a2a58da8fae06a2a4be6.
+#   - The other nine come from the translators' own pages.
+# Every file is downloaded over HTTPS and checked against the SHA-256 recorded
+# below, so a rebuild reads exactly the text that was reviewed. Nothing
+# fetched is executed, and no git is involved.
 #
-# To take newer text, look at the change and update WIKI_COMMIT or the digest.
+# To take newer text, look at the change and update its digest.
 set -euo pipefail
 
-WIKI_URL=https://github.com/sybil-solutions/gnostic-gospels.wiki.git
-WIKI_COMMIT=935375dbac9e43fff129a2a58da8fae06a2a4be6
+WIKI_RAW=https://raw.githubusercontent.com/wiki/sybil-solutions/gnostic-gospels
 
-# file  sha256  url
+# file  sha256  url (into .sources/gnostic-wiki)
+WIKI=(
+  "Gospel%20of%20Mary.md 8b53efe998cf14902628950acd573c39cd3ade13a0f3dedf79e003cb083e13ba $WIKI_RAW/Gospel%20of%20Mary.md"
+  "Gospel%20of%20Judas.md 8a248013beae8e5567a9e6c78831a52dace500daf71dc29bf709797b04d1426f $WIKI_RAW/Gospel%20of%20Judas.md"
+)
+
+# file  sha256  url (into .sources/gnostic-pd)
 PAGES=(
   "thomas.html dc57c9c8026bebc9229f211d94fc6a19a12ec9de5523db405d8008ff2e234e73 https://www.luminescence-llc.net/gospels/thomas"
   "truth.html 89055e8ae7c91c0fab586da09ad5a9fe435c42f4d23b89335163009835a1d56b https://www.luminescence-llc.net/gospels/truth"
@@ -34,24 +41,23 @@ mkdir -p .sources
 wiki=.sources/gnostic-wiki
 pages=.sources/gnostic-pd
 
-if [[ ! -d $wiki/.git ]]; then
-  rm -rf "$wiki"
-  git init -q "$wiki"
-fi
-git -C "$wiki" fetch -q --depth 1 "$WIKI_URL" "$WIKI_COMMIT"
-git -C "$wiki" checkout -q --detach "$WIKI_COMMIT"
-[[ $(git -C "$wiki" rev-parse HEAD) == "$WIKI_COMMIT" ]]
-
-mkdir -p "$pages"
-for row in "${PAGES[@]}"; do
-  read -r file digest url <<<"$row"
-  curl -fsSL --proto '=https' --retry 2 -o "$pages/$file" "$url"
-  actual=$(sha256sum "$pages/$file" | cut -d' ' -f1)
+# fetch DIR ROW: download one file into DIR and check its digest.
+fetch() {
+  local dir=$1 file digest url actual
+  read -r file digest url <<<"$2"
+  file=${file//%20/ }
+  curl -fsSL --proto '=https' --retry 2 -o "$dir/$file" "$url"
+  actual=$(sha256sum "$dir/$file" | cut -d' ' -f1)
   if [[ $actual != "$digest" ]]; then
     echo "fetch_gnostic: $url changed (sha256 $actual, expected $digest)." >&2
-    echo "Review the new text in $pages/$file, then update its digest here." >&2
+    echo "Review the new text in $dir/$file, then update its digest here." >&2
     exit 1
   fi
-done
+}
+
+rm -rf "$wiki"
+mkdir -p "$wiki" "$pages"
+for row in "${WIKI[@]}"; do fetch "$wiki" "$row"; done
+for row in "${PAGES[@]}"; do fetch "$pages" "$row"; done
 
 python3 tools/build_gnostic.py "$wiki" "$pages" data
