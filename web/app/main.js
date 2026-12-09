@@ -1,7 +1,7 @@
 // Start: appearance, the first route, the offer to install, and the service worker.
 import { M, state, settings, applyAppearance } from "./core.js";
 import { view, render, hashFor, openSheet, redrawLayer } from "./app.js";
-import { watchInstall, watchWorker } from "./install.js";
+import { watchInstall, watchWorker } from "./pwa.js";
 
 applyAppearance();
 

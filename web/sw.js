@@ -4,7 +4,7 @@
 // cached the first time it is read, so everything opened once works offline.
 //
 // A new version installs beside the one in use and waits. The page then offers
-// "Updated: reload" (app/install.js), and the reader's tap sends SKIP_WAITING,
+// "Updated: reload" (app/pwa.js), and the reader's tap sends SKIP_WAITING,
 // so the app never changes under an open page and never stays stale either.
 const SHELL = "__SHELL__";
 const SHELL_CACHE = "bible-shell-__VERSION__";

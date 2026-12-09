@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Split the website's Literata into unicode-range subsets.
 
-    python3 tools/subset_fonts.py        (needs: pip install fonttools brotli)
+    python3 tools/subset_fonts.py        (needs the Python packages fonttools and brotli)
 
 The plugin's fonts/Literata*.ttf are whole fonts, about 400 KB each as woff2.
 A browser reading English needs a fifth of that, so the site serves four

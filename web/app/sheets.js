@@ -5,7 +5,7 @@ import { M, $, $$, esc, icon, state, settings, activity, save, saveSettings, app
 import * as data from "./data.js";
 import { view, go, openSheet, closeSheets, backSheet, silent, setTranslation, translationForBook, selection, selectionLabel, selectionText, refreshChapter, redrawLayer, linkTo, here } from "./app.js";
 import { drawCard, cardBlob, SHAPES } from "./share.js";
-import { installKind, install } from "./install.js";
+import { installKind, install } from "./pwa.js";
 
 function title(text, sub, back) {
   return '<div class="sheet-title"><div>' +
