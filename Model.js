@@ -723,6 +723,18 @@ function migrateState(saved) {
   return next;
 }
 
+// The daily file from before the canon grew stored a numeric book. Rewrite it
+// so today's passage is not a dangling index.
+function migrateDaily(saved) {
+  var out = { date: "", book: "", chapter: 0, verse: 0 };
+  if (!saved || typeof saved !== "object") return out;
+  out.date = typeof saved.date === "string" ? saved.date : "";
+  out.book = typeof saved.book === "number" ? legacyId(saved.book) : String(saved.book || "");
+  out.chapter = parseInt(saved.chapter, 10) || 0;
+  out.verse = parseInt(saved.verse, 10) || 0;
+  return out;
+}
+
 function migrateActivity(saved) {
   if (!saved || typeof saved !== "object") return saved;
   if (saved.version >= 2) return saved;

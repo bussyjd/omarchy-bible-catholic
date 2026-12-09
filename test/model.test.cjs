@@ -242,6 +242,14 @@ test("numbered reading history migrates too", () => {
   assert.deepEqual(plain(activity.books), ["jhn", "mat"]);
 });
 
+test("the daily file migrates a numeric book", () => {
+  const daily = context.migrateDaily({ date: "2026-12-09", book: 42, chapter: 3, verse: 16 });
+  assert.equal(daily.book, "jhn");
+  assert.equal(daily.chapter, 3);
+  assert.equal(daily.verse, 16);
+  assert.deepEqual(plain(context.migrateDaily(null)), { date: "", book: "", chapter: 0, verse: 0 });
+});
+
 test("schema-2 state is not migrated twice", () => {
   const state = { version: 2, last: { book: "tob", chapter: 1 }, highlights: { "tob:1:1": 1 } };
   assert.equal(context.migrateState(state), state);
